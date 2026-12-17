@@ -104,7 +104,15 @@ app.get('/api/orders', async (req, res) => {
       const where = [];
       const values = [];
       if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
-      if (status === 'Pendiente') { where.push("(status = 'Pendiente' OR driver = " + (values.push((req.get('x-driver-name') || '').trim()), '
+      if (status === 'Pendiente') {
+        const driverName = (req.get('x-driver-name') || '').trim();
+        if (!driverName) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
+        values.push(driverName);
+        where.push("(status = 'Pendiente' OR driver = $" + values.length + ")");
+      } else if (status) {
+        values.push(String(status));
+        where.push('status = $' + values.length);
+      }
       const result = await pool.query(
         'SELECT id,service,customer,phone,pickup,destination,details,status,driver,fare,commission_amount,created_at FROM orders ' +
         (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
