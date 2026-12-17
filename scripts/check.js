@@ -20,4 +20,10 @@ for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'Riberalta', 'Guay
 if (!server.includes('commission_amount=ROUND(($1 * 10 / 100)::numeric, 2)')) {
   throw new Error('No se encontró el cálculo de comisión del 10%.');
 }
+if (!server.includes("AND city=$4") || !server.includes("!cities.has(city)")) {
+  throw new Error('La aceptación de pedidos no valida la ciudad del conductor.');
+}
+if (!html.includes("body:JSON.stringify({driver:n,service,city:$('driverCity').value})")) {
+  throw new Error('La interfaz no envía la ciudad del conductor al aceptar.');
+}
 console.log('OK: sintaxis del servidor y del navegador; servicios y comisión del 10% presentes.');
