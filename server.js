@@ -158,6 +158,25 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
+
+app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE fare IS NOT NULL) AS priced_orders,
+        COALESCE(SUM(commission_amount), 0) AS commission_total,
+        COALESCE(SUM(commission_amount) FILTER (WHERE payment_status='Pagado'), 0) AS commission_paid,
+        COALESCE(SUM(commission_amount) FILTER (WHERE payment_status='Pendiente'), 0) AS commission_pending,
+        COALESCE(SUM(fare - COALESCE(commission_amount, 0)) FILTER (WHERE fare IS NOT NULL), 0) AS driver_total
+      FROM orders
+    `);
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo cargar el resumen financiero.' });
+  }
+});
+
 app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 1000');
