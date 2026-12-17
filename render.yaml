@@ -7,8 +7,12 @@ services:
     startCommand: npm start
     envVars:
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: puerta-a-puerta-db
+          property: connectionString
       - key: ADMIN_KEY
+        sync: false
+      - key: DRIVER_KEY
         sync: false
 databases:
   - name: puerta-a-puerta-db
