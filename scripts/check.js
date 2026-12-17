@@ -26,4 +26,13 @@ if (!server.includes("AND city=$4") || !server.includes("!cities.has(city)")) {
 if (!html.includes("body:JSON.stringify({driver:n,service,city:$('driverCity').value})")) {
   throw new Error('La interfaz no envía la ciudad del conductor al aceptar.');
 }
+
+const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
+if (manifest.name !== 'Puerta a Puerta' || manifest.display !== 'standalone' || !manifest.icons?.length) {
+  throw new Error('El manifiesto PWA no contiene los datos básicos de instalación.');
+}
+new vm.Script(fs.readFileSync('sw.js', 'utf8'), { filename: 'sw.js' });
+if (!html.includes("serviceWorker.register('/sw.js')") || !html.includes('rel="manifest"')) {
+  throw new Error('La interfaz no registra el service worker o el manifiesto PWA.');
+}
 console.log('OK: sintaxis del servidor y del navegador; servicios y comisión del 10% presentes.');
