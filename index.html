@@ -18,7 +18,7 @@ main{max-width:760px;margin:auto;padding:16px}
 .card{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 3px 12px #17375e0a}
 h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:0 0 8px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.service{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;text-align:left;cursor:pointer}
+.service{border:2px solid var(--line);border-radius:14px;padding:14px;background:#fff;text-align:left;cursor:pointer;transition:.15s}.service:focus-visible,.tabs button:focus-visible,.btn:focus-visible{outline:3px solid #f2c94c;outline-offset:2px}.service.selected{background:#edf4ff;border-color:var(--blue);box-shadow:0 0 0 2px #1c5aa022}.service.selected.delivery{background:#eaf7ef;border-color:var(--green);box-shadow:0 0 0 2px #16834a22}
 .service strong{display:block;font-size:16px;margin:6px 0}.service span{font-size:13px;color:var(--muted)}
 label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}
 input,textarea,select{width:100%;padding:12px;border:1px solid #cbd6e2;border-radius:10px;font-size:15px;background:white}
@@ -47,7 +47,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:14px}
 <div class="grid">
 <button class="service" data-service="Taxi Auto"><div style="font-size:28px">🚘</div><strong>Taxi Auto</strong><span>Solicita un viaje en automóvil</span></button>
 <button class="service" data-service="Taxi Moto"><div style="font-size:28px">🏍️</div><strong>Taxi Moto</strong><span>Un viaje rápido en moto</span></button>
-<button class="service" data-service="Delivery" style="grid-column:1/-1"><div style="font-size:28px">🛵</div><strong>Delivery</strong><span>Envía o recibe productos</span></button>
+<button class="service delivery" data-service="Delivery" style="grid-column:1/-1"><div style="font-size:28px">🛵</div><strong>Delivery</strong><span>Envía o recibe productos</span></button>
 </div>
 </div>
 <div class="card">
@@ -59,7 +59,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:14px}
 <label>Destino o dirección de entrega</label><input id="destination" placeholder="¿A dónde vas o dónde entregamos?">
 <label>Detalles adicionales</label><textarea id="details" placeholder="Referencia, producto, indicaciones..."></textarea>
 <button class="btn" id="requestBtn">Solicitar servicio</button>
-<p class="muted">La solicitud se guardará en este dispositivo en esta versión inicial.</p>
+<p class="muted">Importante: esta versión guarda los pedidos solo en este teléfono. La conexión compartida para clientes, conductores y administración requiere configurar una base de datos.</p>
 </div>
 <div class="card"><h2>Mis solicitudes</h2><div id="myOrders" class="muted">Todavía no tienes solicitudes.</div></div>
 </section>
@@ -91,13 +91,14 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()
 }));
 document.querySelectorAll('[data-service]').forEach(b=>b.addEventListener('click',()=>{
  selected=b.dataset.service;$('selectedService').textContent='Servicio seleccionado: '+selected;
- document.querySelectorAll('[data-service]').forEach(x=>x.style.borderColor=x===b?'#16834a':'#dce4ed');
+ document.querySelectorAll('[data-service]').forEach(x=>x.classList.toggle('selected',x===b));
+ $('requestBtn').textContent=selected==='Delivery'?'Solicitar Delivery':'Solicitar '+selected;
 }));
 $('requestBtn').addEventListener('click',()=>{
- if(!selected)return alert('Primero selecciona el tipo de servicio.');
+ if(!selected){alert('Primero selecciona Taxi Auto, Taxi Moto o Delivery.');document.querySelector('[data-service]').focus();return;}
  if(!$('customer').value.trim()||!$('phone').value.trim()||!$('pickup').value.trim()||!$('destination').value.trim())return alert('Completa nombre, teléfono, recogida y destino/entrega.');
  orders.unshift({id:Date.now(),service:selected,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pickup:$('pickup').value.trim(),destination:$('destination').value.trim(),details:$('details').value.trim(),status:'Pendiente',driver:''});
- save();$('details').value='';alert('Solicitud guardada en este dispositivo.');
+ save();$('details').value='';alert('Solicitud registrada en este teléfono. Esta versión todavía no comparte pedidos con otros teléfonos.');
 });
 function orderHTML(o,driver=false){
  return `<div class="order"><span class="pill">${o.status}</span><p><b>${o.service}</b> · ${new Date(o.id).toLocaleString()}</p><p><b>Cliente:</b> ${esc(o.customer)} · ${esc(o.phone)}</p><p><b>Recogida:</b> ${esc(o.pickup)}</p><p><b>Destino:</b> ${esc(o.destination)}</p>${o.details?`<p><b>Detalle:</b> ${esc(o.details)}</p>`:''}${o.driver?`<p><b>Conductor:</b> ${esc(o.driver)}</p>`:''}${driver&&o.status==='Pendiente'?`<button class="btn" onclick="acceptOrder(${o.id})">Aceptar ${o.service.toLowerCase()}</button>`:''}</div>`;
