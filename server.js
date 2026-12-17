@@ -107,7 +107,8 @@ app.get('/api/orders', async (req, res) => {
       if (city && !cities.has(city)) return res.status(400).json({ error: 'Filtro de ciudad no válido.' });
       const where = [];
       const values = [];
-      if (service && services.has(service)) { values.push(service); where.push('service = 
+      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
+      if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
       if (status === 'Pendiente') {
         const driverName = (req.get('x-driver-name') || '').trim();
         if (!driverName) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
