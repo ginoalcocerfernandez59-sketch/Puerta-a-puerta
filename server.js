@@ -96,7 +96,7 @@ app.get('/api/orders', async (req, res) => {
       if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
       if (status) { values.push(String(status)); where.push('status = $' + values.length); }
       const result = await pool.query(
-        'SELECT id,service,customer,phone,pickup,destination,details,status,driver,created_at FROM orders ' +
+        'SELECT id,service,customer,phone,pickup,destination,details,status,driver,fare,commission_amount,created_at FROM orders ' +
         (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
         values
       );
@@ -105,7 +105,7 @@ app.get('/api/orders', async (req, res) => {
     const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
     if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
     const result = await pool.query(
-      'SELECT id,service,status,driver,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      'SELECT id,service,status,driver,fare,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
       [phone]
     );
     res.json(result.rows);
