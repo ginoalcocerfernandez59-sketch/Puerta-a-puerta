@@ -61,6 +61,34 @@ input:focus,textarea:focus,select:focus{border-color:#1c5aa0;box-shadow:0 0 0 3p
 footer{padding:22px 12px}
 @media(min-width:700px){main{padding-top:22px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.service[data-service="Delivery"]{grid-column:auto!important}}
 
+
+/* Identidad visual aprobada: azul, blanco y verde */
+:root{--blue:#073b91;--blue2:#1554bd;--green:#20b94d;--bg:#edf3fc;--ink:#071b49;--muted:#65738c;--line:#d7e1f1}
+body{background:linear-gradient(180deg,#073b91 0,#073b91 250px,#edf3fc 250px);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+header{background:#073b91;border-radius:0 0 34px 34px;padding:24px 18px 32px;box-shadow:none;text-align:center;min-height:180px}
+header h1{font-size:29px;font-weight:800;letter-spacing:-.7px}
+header p{font-size:15px;font-weight:600}
+main{max-width:520px;padding:14px 14px 30px}
+.tabs{position:sticky;top:6px;z-index:8;display:flex;gap:6px;background:#fff;padding:6px;border-radius:18px;box-shadow:0 5px 18px #001d5030;border:1px solid #dce6f5}
+.tabs button{background:#fff;color:#12499f;border:0;border-radius:13px;font-size:13px;font-weight:800;min-height:44px}
+.tabs button.active{background:#12499f;color:#fff;box-shadow:0 3px 9px #12499f40}
+.card{background:#fff;border:1px solid #dce6f4;border-radius:20px;padding:18px;margin-bottom:15px;box-shadow:0 5px 18px #09285c12}
+h2{color:#08245d;font-size:20px;font-weight:800}
+.service{background:#fff;border:1px solid #d8e3f3;border-radius:18px;min-height:112px;padding:15px;box-shadow:0 4px 12px #0b36700d;display:flex;flex-direction:column;justify-content:center}
+.service strong{font-size:17px;color:#071b49}
+.service span{font-size:13px}
+.service.selected{border:2px solid #1554bd;background:#eff5ff}
+.service.selected.delivery{border:2px solid #20a34a;background:#effaf2}
+label{color:#18376e}
+input,textarea,select{border:1px solid #d4dfef;border-radius:13px;background:#fff;min-height:48px}
+.btn{border-radius:14px;min-height:50px;font-size:16px;font-weight:800;background:#20ad4b;box-shadow:0 4px 10px #16834a22}
+.btn.blue{background:#12499f}
+.btn.light{background:#edf3fc;color:#12499f}
+.order{border-radius:16px;border:1px solid #dbe5f3;background:#f9fbff;padding:14px}
+.pill{background:#e6f8eb;color:#117a36}
+footer{color:#60718d}
+@media(min-width:700px){main{max-width:560px}.grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
