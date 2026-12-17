@@ -119,7 +119,7 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   const { driver, service } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
   if (!services.has(service)) return res.status(400).json({ error: 'Selecciona el tipo de servicio que vas a aceptar.' });
-  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1
@@ -139,7 +139,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const fare = Number(req.body?.fare);
   const rate = 10; // Comisión fija de la plataforma: 10%.
   const paymentStatus = req.body?.payment_status;
-  if (!/^\\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
+  if (!/^\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
       !['Pendiente', 'Pagado'].includes(paymentStatus)) {
     return res.status(400).json({ error: 'Importe, comisión o estado de pago no válido.' });
   }
