@@ -11,7 +11,7 @@ const pool = new Pool({
 });
 
 const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
-const adminKey = process.env.ADMIN_KEY;
+const adminKey = process.env.ADMIN_KEY;\nconst driverKey = process.env.DRIVER_KEY;\nconst path = require('path');\napp.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 async function initDb() {
   if (!process.env.DATABASE_URL) {
@@ -70,7 +70,7 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
-app.get('/api/orders', async (req, res) => {
+app.get('/api/orders', async (req, res) => {\n  if (!req.query.phone && (!driverKey || req.get('x-driver-key') !== driverKey)) return res.status(401).json({ error:'Clave de conductor incorrecta.' });
   try {
     const { phone, service, status } = req.query;
     const where = [];
@@ -89,7 +89,7 @@ app.get('/api/orders', async (req, res) => {
   }
 });
 
-app.post('/api/orders/:id/accept', async (req, res) => {
+app.post('/api/orders/:id/accept', async (req, res) => {\n  if (!driverKey || req.get('x-driver-key') !== driverKey) return res.status(401).json({ error:'Clave de conductor incorrecta.' });
   const { driver, service } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error:'Indica el nombre del conductor.' });
   try {
