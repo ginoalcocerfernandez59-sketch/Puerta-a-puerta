@@ -83,6 +83,9 @@ app.get('/api/orders', async (req, res) => {
     const isDriver = Boolean(driverKey && req.get('x-driver-key') === driverKey);
     if (isDriver) {
       const { service, status } = req.query;
+      if (service && !services.has(service)) {
+        return res.status(400).json({ error: 'Filtro de servicio no válido.' });
+      }
       const where = [];
       const values = [];
       if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
@@ -110,12 +113,14 @@ app.get('/api/orders', async (req, res) => {
 app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   const { driver, service } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
+  if (!services.has(service)) return res.status(400).json({ error: 'Selecciona el tipo de servicio que vas a aceptar.' });
+  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1
-       WHERE id=$2 AND status='Pendiente' AND ($3::text IS NULL OR service=$3)
+       WHERE id=$2 AND status='Pendiente' AND service=$3
        RETURNING id,service,status,driver,created_at`,
-      [driver.trim(), req.params.id, services.has(service) ? service : null]
+      [driver.trim(), req.params.id, service]
     );
     if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado o no está disponible.' });
     res.json(result.rows[0]);
@@ -136,5 +141,15 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
 });
 
 const port = process.env.PORT || 10000;
-initDb().catch(err => console.error('Error preparando la base de datos:', err));
-app.listen(port, () => console.log('Puerta a Puerta escuchando en puerto ' + port));
+
+async function start() {
+  try {
+    await initDb();
+    app.listen(port, () => console.log('Puerta a Puerta escuchando en puerto ' + port));
+  } catch (err) {
+    console.error('No se pudo preparar la base de datos. El servidor no iniciará:', err);
+    process.exit(1);
+  }
+}
+
+start();
