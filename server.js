@@ -232,18 +232,19 @@ app.post('/api/orders/:id/messages', async (req, res) => {
 });
 
 app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
-  const { driver, service } = req.body || {};
+  const { driver, service, city } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
   if (!services.has(service)) return res.status(400).json({ error: 'Selecciona el tipo de servicio que vas a aceptar.' });
+  if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona una ciudad válida.' });
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1
-       WHERE id=$2 AND status='Pendiente' AND service=$3
-       RETURNING id,service,status,driver,created_at`,
-      [driver.trim(), req.params.id, service]
+       WHERE id=$2 AND status='Pendiente' AND service=$3 AND city=$4
+       RETURNING id,service,city,status,driver,created_at`,
+      [driver.trim(), req.params.id, service, city]
     );
-    if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado o no está disponible.' });
+    if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado, no está disponible o pertenece a otra ciudad.' });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
