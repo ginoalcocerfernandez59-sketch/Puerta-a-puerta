@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b70">
+<meta name="description" content="Solicita Taxi Auto, Taxi Moto o Delivery en Puerta a Puerta.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>Puerta a Puerta</title>
 <style>
 :root{--blue:#123b70;--blue2:#1c5aa0;--green:#16834a;--bg:#f3f6fa;--ink:#172334;--muted:#66758a;--line:#dce4ed}
@@ -122,6 +125,7 @@ window.saveFinance=async id=>{
 };
 $('exportBtn').addEventListener('click',()=>{const rows=[['ID','Servicio','Cliente','Teléfono','Recogida','Destino','Estado','Conductor','Fecha'],...orders.map(o=>[o.id,o.service,o.customer,o.phone,o.pickup,o.destination,o.status,o.driver||'',dateOf(o)])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='reporte-puerta-a-puerta.csv';a.click();URL.revokeObjectURL(a.href)});
 $('exportBtn').disabled=true;
-api('/api/health').then(()=>document.querySelector('footer').textContent='Puerta a Puerta · Sistema conectado').catch(()=>document.querySelector('footer').textContent='Puerta a Puerta · Servidor pendiente de configurar');
+api('/api/health').then(()=>{document.querySelector('footer').textContent='● Sistema conectado · Puerta a Puerta';document.querySelector('footer').style.color='#16834a'}).catch(()=>{document.querySelector('footer').textContent='Servidor sin conexión · No se envían pedidos hasta reconectar';document.querySelector('footer').style.color='#a33'});
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script>
 </body></html>
