@@ -141,7 +141,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const paymentStatus = req.body?.payment_status;
   if (!/^\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
       !['Pendiente', 'Pagado'].includes(paymentStatus)) {
-    return res.status(400).json({ error: 'Importe, comisión o estado de pago no válido.' });
+    return res.status(400).json({ error: 'Importe o estado de pago no válido.' });
   }
   try {
     const result = await pool.query(
