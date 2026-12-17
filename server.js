@@ -30,9 +30,14 @@ async function initDb() {
       details TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'Pendiente',
       driver TEXT NOT NULL DEFAULT '',
+      fare NUMERIC(12,2),
+      commission_rate NUMERIC(5,2) NOT NULL DEFAULT 10,
+      commission_amount NUMERIC(12,2),
+      payment_status TEXT NOT NULL DEFAULT 'Pendiente',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 10, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2), ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
   console.log('Base de datos lista.');
 }
 
@@ -127,6 +132,30 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudo aceptar el pedido.' });
+  }
+});
+
+app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+  const fare = Number(req.body?.fare);
+  const rate = Number(req.body?.commission_rate);
+  const paymentStatus = req.body?.payment_status;
+  if (!/^\\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
+      !Number.isFinite(rate) || rate < 0 || rate > 100 ||
+      !['Pendiente', 'Pagado'].includes(paymentStatus)) {
+    return res.status(400).json({ error: 'Importe, comisión o estado de pago no válido.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE orders SET fare=$1, commission_rate=$2,
+       commission_amount=ROUND(($1 * $2 / 100)::numeric, 2), payment_status=$3
+       WHERE id=$4 RETURNING id, fare, commission_rate, commission_amount, payment_status`,
+      [fare, rate, paymentStatus, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo guardar el cobro y la comisión.' });
   }
 });
 
