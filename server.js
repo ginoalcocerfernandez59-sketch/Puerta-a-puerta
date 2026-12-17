@@ -170,6 +170,28 @@ app.patch('/api/orders/:id/arrival', requireDriver, async (req, res) => {
   }
 });
 
+app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
+  const driverName = (req.get('x-driver-name') || '').trim();
+  if (!validOrderId(req.params.id) || !driverName) {
+    return res.status(400).json({ error: 'Datos del conductor no válidos.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE orders SET status='Completado'
+       WHERE id=$1 AND driver=$2 AND status='Conductor llegó'
+       RETURNING id,status,driver`,
+      [req.params.id, driverName]
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({ error: 'Solo puedes finalizar un servicio asignado a tu nombre después de avisar tu llegada.' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo finalizar el servicio.' });
+  }
+});
+
 app.get('/api/orders/:id/messages', async (req, res) => {
   if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Solicitud no válida.' });
   try {
