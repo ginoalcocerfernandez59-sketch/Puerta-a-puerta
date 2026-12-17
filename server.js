@@ -134,7 +134,7 @@ app.get('/api/orders', async (req, res) => {
 });
 
 
-function validOrderId(id) { return /^\\d+$/.test(id); }
+function validOrderId(id) { return /^\d+$/.test(id); }
 
 async function authorizeOrderParty(req, res) {
   const isDriver = Boolean(driverKey && req.get('x-driver-key') === driverKey);
