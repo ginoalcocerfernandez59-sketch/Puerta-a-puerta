@@ -137,19 +137,18 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
 
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const fare = Number(req.body?.fare);
-  const rate = Number(req.body?.commission_rate);
+  const rate = 10; // Comisión fija de la plataforma: 10%.
   const paymentStatus = req.body?.payment_status;
   if (!/^\\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
-      !Number.isFinite(rate) || rate < 0 || rate > 100 ||
       !['Pendiente', 'Pagado'].includes(paymentStatus)) {
     return res.status(400).json({ error: 'Importe, comisión o estado de pago no válido.' });
   }
   try {
     const result = await pool.query(
-      `UPDATE orders SET fare=$1, commission_rate=$2,
-       commission_amount=ROUND(($1 * $2 / 100)::numeric, 2), payment_status=$3
-       WHERE id=$4 RETURNING id, fare, commission_rate, commission_amount, payment_status`,
-      [fare, rate, paymentStatus, req.params.id]
+      `UPDATE orders SET fare=$1, commission_rate=10,
+       commission_amount=ROUND(($1 * 10 / 100)::numeric, 2), payment_status=$2
+       WHERE id=$3 RETURNING id, fare, commission_rate, commission_amount, payment_status`,
+      [fare, paymentStatus, req.params.id]
     );
     if (!result.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
     res.json(result.rows[0]);
