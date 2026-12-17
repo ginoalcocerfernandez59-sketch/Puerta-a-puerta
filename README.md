@@ -17,8 +17,8 @@ El repositorio incluye `render.yaml` para crear el servicio Node y una base Post
 ## Accesos de los paneles
 
 - **Pasajero:** crea pedidos con nombre, teléfono, recogida y destino.
-- **Conductor:** administración debe entregar la clave compartida `DRIVER_KEY) por un canal privado.
-- **Administración:** el administrador debe usar la clave `ADMIN_KEY) configurada en Render.
+- **Conductor:** administración debe entregar la clave compartida `DRIVER_KEY` por un canal privado.
+- **Administración:** el administrador debe usar la clave `ADMIN_KEY` configurada en Render.
 
 No publiques ni compartas las claves en enlaces, capturas o grupos públicos. Si una clave se expone, cámbiala desde las variables de entorno de Render y reinicia el servicio.
 
