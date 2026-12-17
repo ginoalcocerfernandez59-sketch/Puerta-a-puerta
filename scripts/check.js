@@ -12,7 +12,7 @@ scripts.forEach((match, index) => {
   if (match[1].trim()) new vm.Script(match[1], { filename: 'index.html:inline-script-' + (index + 1) + '.js' });
 });
 
-for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery']) {
+for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'Riberalta', 'Guayaramerín']) {
   if (!server.includes(required) || !html.includes(required)) {
     throw new Error('Falta el servicio obligatorio: ' + required);
   }
