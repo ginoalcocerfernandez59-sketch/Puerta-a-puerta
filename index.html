@@ -89,6 +89,31 @@ input,textarea,select{border:1px solid #d4dfef;border-radius:13px;background:#ff
 footer{color:#60718d}
 @media(min-width:700px){main{max-width:560px}.grid{grid-template-columns:1fr}}
 
+
+/* Ajuste de composición para acercar las tarjetas a la maqueta aprobada */
+header h1{font-size:29px;line-height:1.15}
+header p{font-size:15px}
+.service{display:grid;grid-template-columns:76px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;column-gap:12px;text-align:left;min-height:104px;padding:14px 16px}
+.service>div:first-child{grid-column:1;grid-row:1/3;display:flex;align-items:center;justify-content:center;font-size:43px!important}
+.service strong{grid-column:2;grid-row:1;font-size:18px;line-height:1.15;margin:0}
+.service span{grid-column:2;grid-row:2;font-size:13px;line-height:1.3;margin-top:4px}
+.service.delivery{grid-column:1/-1}
+#conductor>.card{padding:20px}
+#driverOrders .order{background:#fff;border-radius:17px;padding:16px;box-shadow:0 4px 14px #09285c0d}
+#admin .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#admin .row>.card{margin:0;background:#f4f7ff;border-radius:16px;text-align:center}
+#admin .row h3{font-size:24px;color:#12499f}
+#admin .card .card{background:#f7faff;border-radius:16px}
+#adminOrders .order{background:#fff;border-radius:16px}
+#admin .btn{cursor:pointer}
+footer{padding-bottom:28px}
+@media(max-width:480px){
+  .service{min-height:96px;grid-template-columns:68px minmax(0,1fr);padding:12px}
+  .service>div:first-child{font-size:38px!important}
+  .service strong{font-size:17px}
+  #admin .row{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 </style>
 </head>
 <body>
