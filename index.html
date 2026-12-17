@@ -34,6 +34,33 @@ textarea{min-height:72px;resize:vertical}
 .row{display:flex;gap:8px}.row>*{flex:1}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:14px}
 @media(max-width:480px){.grid{grid-template-columns:1fr}.tabs button{font-size:12px;padding:11px 6px}}
+
+/* Pulido visual móvil: tarjetas claras, navegación y controles accesibles */
+body{background:#f4f7fb;color:#172334}
+header{padding:24px 18px 26px;background:linear-gradient(135deg,#102f59 0%,#174d83 62%,#16834a 150%);border-radius:0 0 24px 24px;box-shadow:0 8px 24px #102f5925}
+header h1{font-size:25px;letter-spacing:-.4px}
+header p{font-size:14px;line-height:1.45}
+main{max-width:820px;padding:16px 14px 28px}
+.tabs{position:sticky;top:8px;z-index:5;padding:5px;background:#ffffffed;backdrop-filter:blur(12px);border:1px solid #e1e8f0;border-radius:16px;box-shadow:0 5px 18px #17233412}
+.tabs button{border:0;border-radius:11px;font-size:13px;min-height:44px}
+.tabs button.active{background:linear-gradient(135deg,#123b70,#1c5aa0);box-shadow:0 4px 10px #123b7030}
+.card{border:1px solid #e3eaf2;border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 5px 18px #18375b0a}
+h2{font-size:19px;letter-spacing:-.2px}
+.service{min-height:128px;border:1px solid #dce5ee;border-radius:16px;padding:16px;box-shadow:0 2px 8px #1b355008}
+.service.selected{border:2px solid #1c5aa0;background:#eef5ff}
+.service.selected.delivery{border:2px solid #16834a;background:#effaf3}
+.service strong{font-size:16px}
+.service span{display:block;line-height:1.4;margin-top:4px}
+input,textarea,select{border:1px solid #d5dfe9;border-radius:12px;min-height:46px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:#1c5aa0;box-shadow:0 0 0 3px #1c5aa01c}
+.btn{min-height:48px;border-radius:13px;font-size:15px;box-shadow:0 4px 10px #16834a20}
+.btn.blue{background:linear-gradient(135deg,#123b70,#1c5aa0)}
+.btn.light{box-shadow:none}
+.order{border:1px solid #e0e8f0;border-radius:14px;padding:14px;background:#fbfdff}
+.pill{padding:6px 10px}
+footer{padding:22px 12px}
+@media(min-width:700px){main{padding-top:22px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.service[data-service="Delivery"]{grid-column:auto!important}}
+
 </style>
 </head>
 <body>
