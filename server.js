@@ -85,9 +85,21 @@ app.post('/api/orders', async (req, res) => {
     if (![customer, phone, pickup, destination].every(v => typeof v === 'string' && v.trim())) {
       return res.status(400).json({ error: 'Completa nombre, teléfono, recogida y destino.' });
     }
+    const clean = {
+      customer: customer.trim(),
+      phone: phone.trim(),
+      pickup: pickup.trim(),
+      destination: destination.trim(),
+      details: typeof details === 'string' ? details.trim() : null
+    };
+    if (clean.customer.length > 100 || clean.phone.length > 30 ||
+        clean.pickup.length > 300 || clean.destination.length > 300 ||
+        clean.details === null || clean.details.length > 1000) {
+      return res.status(400).json({ error: 'Revisa los límites: nombre 100, teléfono 30, direcciones 300 y detalle 1000 caracteres.' });
+    }
     const result = await pool.query(
       'INSERT INTO orders(service,city,customer,phone,pickup,destination,details) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,service,city,status,created_at',
-      [service, city, customer.trim(), phone.trim(), pickup.trim(), destination.trim(), String(details).trim()]
+      [service, city, clean.customer, clean.phone, clean.pickup, clean.destination, clean.details]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
