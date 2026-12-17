@@ -3,7 +3,7 @@ const { Pool } = require('pg');
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
-app.use(express.static('.'));
+app.use(express.static(__dirname));
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -11,11 +11,12 @@ const pool = new Pool({
 });
 
 const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
-const adminKey = process.env.ADMIN_KEY;\nconst driverKey = process.env.DRIVER_KEY;\nconst path = require('path');\napp.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+const adminKey = process.env.ADMIN_KEY;
+const driverKey = process.env.DRIVER_KEY;
 
 async function initDb() {
   if (!process.env.DATABASE_URL) {
-    console.error('Falta DATABASE_URL: configura una base PostgreSQL antes de usar pedidos compartidos.');
+    console.error('Falta DATABASE_URL: configura PostgreSQL para guardar pedidos compartidos.');
     return;
   }
   await pool.query(`
@@ -42,68 +43,85 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireDriver(req, res, next) {
+  if (!driverKey || req.get('x-driver-key') !== driverKey) {
+    return res.status(401).json({ error: 'Clave de conductor incorrecta.' });
+  }
+  next();
+}
+
 app.get('/api/health', async (_req, res) => {
   try {
-    if (!process.env.DATABASE_URL) return res.status(503).json({ ok:false, database:false });
+    if (!process.env.DATABASE_URL) return res.status(503).json({ ok: false, database: false });
     await pool.query('SELECT 1');
-    res.json({ ok:true, database:true });
+    res.json({ ok: true, database: true });
   } catch {
-    res.status(503).json({ ok:false, database:false });
+    res.status(503).json({ ok: false, database: false });
   }
 });
 
 app.post('/api/orders', async (req, res) => {
   try {
     const { service, customer, phone, pickup, destination, details = '' } = req.body || {};
-    if (!services.has(service)) return res.status(400).json({ error:'Selecciona un servicio válido.' });
+    if (!services.has(service)) return res.status(400).json({ error: 'Selecciona un servicio válido.' });
     if (![customer, phone, pickup, destination].every(v => typeof v === 'string' && v.trim())) {
-      return res.status(400).json({ error:'Completa nombre, teléfono, recogida y destino.' });
+      return res.status(400).json({ error: 'Completa nombre, teléfono, recogida y destino.' });
     }
     const result = await pool.query(
-      'INSERT INTO orders(service,customer,phone,pickup,destination,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
+      'INSERT INTO orders(service,customer,phone,pickup,destination,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,service,status,created_at',
       [service, customer.trim(), phone.trim(), pickup.trim(), destination.trim(), String(details).trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(503).json({ error:'No se pudo guardar el pedido. Comprueba la conexión del servidor.' });
+    res.status(503).json({ error: 'No se pudo guardar el pedido. Comprueba la conexión del servidor.' });
   }
 });
 
-app.get('/api/orders', async (req, res) => {\n  if (!req.query.phone && (!driverKey || req.get('x-driver-key') !== driverKey)) return res.status(401).json({ error:'Clave de conductor incorrecta.' });
+app.get('/api/orders', async (req, res) => {
   try {
-    const { phone, service, status } = req.query;
-    const where = [];
-    const values = [];
-    if (phone) { values.push(String(phone).trim()); where.push('phone = $' + values.length); }
-    if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
-    if (status) { values.push(String(status)); where.push('status = $' + values.length); }
+    const isDriver = Boolean(driverKey && req.get('x-driver-key') === driverKey);
+    if (isDriver) {
+      const { service, status } = req.query;
+      const where = [];
+      const values = [];
+      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
+      if (status) { values.push(String(status)); where.push('status = $' + values.length); }
+      const result = await pool.query(
+        'SELECT id,service,customer,phone,pickup,destination,details,status,driver,created_at FROM orders ' +
+        (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
+        values
+      );
+      return res.json(result.rows);
+    }
+    const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
+    if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
     const result = await pool.query(
-      'SELECT * FROM orders ' + (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
-      values
+      'SELECT id,service,status,driver,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      [phone]
     );
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(503).json({ error:'No se pudieron consultar los pedidos.' });
+    res.status(503).json({ error: 'No se pudieron consultar los pedidos.' });
   }
 });
 
-app.post('/api/orders/:id/accept', async (req, res) => {\n  if (!driverKey || req.get('x-driver-key') !== driverKey) return res.status(401).json({ error:'Clave de conductor incorrecta.' });
+app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   const { driver, service } = req.body || {};
-  if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error:'Indica el nombre del conductor.' });
+  if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
   try {
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1
        WHERE id=$2 AND status='Pendiente' AND ($3::text IS NULL OR service=$3)
-       RETURNING *`,
+       RETURNING id,service,status,driver,created_at`,
       [driver.trim(), req.params.id, services.has(service) ? service : null]
     );
-    if (!result.rowCount) return res.status(409).json({ error:'El pedido ya fue tomado o no está disponible.' });
+    if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado o no está disponible.' });
     res.json(result.rows[0]);
   } catch (err) {
     console.error(err);
-    res.status(503).json({ error:'No se pudo aceptar el pedido.' });
+    res.status(503).json({ error: 'No se pudo aceptar el pedido.' });
   }
 });
 
@@ -113,7 +131,7 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error(err);
-    res.status(503).json({ error:'No se pudieron cargar los pedidos.' });
+    res.status(503).json({ error: 'No se pudieron cargar los pedidos.' });
   }
 });
 
