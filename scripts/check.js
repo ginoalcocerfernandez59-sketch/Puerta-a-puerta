@@ -20,6 +20,13 @@ for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'Riberalta', 'Guay
 if (!server.includes('commission_amount=ROUND(($1 * 10 / 100)::numeric, 2)')) {
   throw new Error('No se encontró el cálculo de comisión del 10%.');
 }
+if (!server.includes('clean.customer.length > 100') ||
+    !server.includes('clean.phone.length > 30') ||
+    !server.includes('clean.pickup.length > 300') ||
+    !server.includes('clean.destination.length > 300') ||
+    !server.includes('clean.details.length > 1000')) {
+  throw new Error('Faltan límites de longitud para los datos de los pedidos.');
+}
 if (!server.includes("AND city=$4") || !server.includes("!cities.has(city)")) {
   throw new Error('La aceptación de pedidos no valida la ciudad del conductor.');
 }
