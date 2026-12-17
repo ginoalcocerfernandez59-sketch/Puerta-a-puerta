@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: puerta-a-puerta
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_KEY
+        sync: false
+databases:
+  - name: puerta-a-puerta-db
+    plan: free
+    databaseName: puerta_a_puerta
+    user: puerta_a_puerta
