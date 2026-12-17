@@ -6,7 +6,7 @@ const html = fs.readFileSync('index.html', 'utf8');
 
 new vm.Script(server, { filename: 'server.js' });
 
-const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
 if (!scripts.length) throw new Error('No se encontró JavaScript en index.html');
 scripts.forEach((match, index) => {
   if (match[1].trim()) new vm.Script(match[1], { filename: 'index.html:inline-script-' + (index + 1) + '.js' });
