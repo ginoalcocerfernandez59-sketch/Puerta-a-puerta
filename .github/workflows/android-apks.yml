@@ -1,0 +1,87 @@
+name: Build Android APKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - '.github/workflows/android-apks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: APK ${{ matrix.role }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - role: cliente
+            app_name: Puerta a Puerta Cliente
+            app_id: com.puertapuerta.cliente
+          - role: repartidor
+            app_name: Puerta a Puerta Repartidor
+            app_id: com.puertapuerta.repartidor
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Preparar Java y Node
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Crear proyecto Android
+        shell: bash
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          printf '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>Abriendo Puerta a Puerta...</body></html>' > www/index.html
+          npm init -y
+          npm install @capacitor/core@6.2.1 @capacitor/android@6.2.1
+          npm install --save-dev @capacitor/cli@6.2.1
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config = {
+            appId: process.env.APP_ID,
+            appName: process.env.APP_NAME,
+            webDir: 'www',
+            server: {
+              url: 'https://ccindex-html.onrender.com/?app=' + process.env.APP_ROLE,
+              cleartext: false
+            }
+          };
+          fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
+          NODE
+          npx cap add android
+          npx cap sync android
+        env:
+          APP_ID: ${{ matrix.app_id }}
+          APP_NAME: ${{ matrix.app_name }}
+          APP_ROLE: ${{ matrix.role }}
+
+      - name: Compilar APK de prueba
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Preparar instalador
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Puerta-a-Puerta-${{ matrix.role }}-debug.apk
+
+      - name: Publicar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Puerta-a-Puerta-${{ matrix.role }}-APK
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
