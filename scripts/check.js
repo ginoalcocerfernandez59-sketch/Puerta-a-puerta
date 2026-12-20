@@ -12,7 +12,7 @@ scripts.forEach((match, index) => {
   if (match[1].trim()) new vm.Script(match[1], { filename: 'index.html:inline-script-' + (index + 1) + '.js' });
 });
 
-for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'Riberalta', 'Guayaramerín']) {
+for (const required of ['Delivery', 'Riberalta', 'Guayaramerín']) {
   if (!server.includes(required) || !html.includes(required)) {
     throw new Error('Falta el servicio obligatorio: ' + required);
   }
@@ -42,4 +42,7 @@ new vm.Script(fs.readFileSync('sw.js', 'utf8'), { filename: 'sw.js' });
 if (!html.includes("serviceWorker.register('/sw.js')") || !html.includes('rel="manifest"')) {
   throw new Error('La interfaz no registra el service worker o el manifiesto PWA.');
 }
-console.log('OK: sintaxis del servidor y del navegador; servicios y comisión del 10% presentes.');
+if (server.includes("new Set(['Taxi Auto'") || server.includes("new Set(['Taxi Moto'")) throw new Error('El servidor aún permite servicios de taxi.');
+if (html.includes('data-service="Taxi Auto"') || html.includes('data-service="Taxi Moto"')) throw new Error('La interfaz aún muestra opciones de taxi.');
+if (!html.includes("const p={service:'Delivery'")) throw new Error('El cliente no fuerza solicitudes de Delivery.');
+console.log('OK: sintaxis del servidor y navegador; solo Delivery; validaciones y PWA presentes.');
