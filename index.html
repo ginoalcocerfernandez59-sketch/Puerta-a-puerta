@@ -210,4 +210,16 @@ $('exportBtn').disabled=true;
 api('/api/health').then(()=>{document.querySelector('footer').textContent='● Sistema conectado · Puerta a Puerta Delivery';document.querySelector('footer').style.color='#16834a'}).catch(()=>{document.querySelector('footer').textContent='Servidor sin conexión · Delivery no disponible hasta reconectar';document.querySelector('footer').style.color='#a33'});
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script>
+
+<script>
+(() => {
+  const role = new URLSearchParams(window.location.search).get('app');
+  if (role !== 'cliente' && role !== 'repartidor') return;
+  const tab = role === 'cliente' ? 'cliente' : 'conductor';
+  document.querySelectorAll('[data-tab]').forEach(button => {
+    button.hidden = button.dataset.tab !== tab;
+    if (button.dataset.tab === tab) button.click();
+  });
+})();
+</script>
 </body></html>
