@@ -3,7 +3,7 @@ services:
     name: puerta-a-puerta
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install && npm test
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
