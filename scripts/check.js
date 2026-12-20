@@ -43,6 +43,9 @@ if (!html.includes("serviceWorker.register('/sw.js')") || !html.includes('rel="m
   throw new Error('La interfaz no registra el service worker o el manifiesto PWA.');
 }
 if (server.includes("new Set(['Taxi Auto'") || server.includes("new Set(['Taxi Moto'")) throw new Error('El servidor aún permite servicios de taxi.');
+if (!html.includes('data-tab="cliente"') || !html.includes('data-tab="conductor">Repartidor')) throw new Error('Faltan los paneles Cliente y Repartidor.');
+if (!html.includes("+'&service=Delivery'")) throw new Error('El panel Repartidor no filtra solo pedidos Delivery.');
 if (html.includes('data-service="Taxi Auto"') || html.includes('data-service="Taxi Moto"')) throw new Error('La interfaz aún muestra opciones de taxi.');
 if (!html.includes("const p={service:'Delivery'")) throw new Error('El cliente no fuerza solicitudes de Delivery.');
-console.log('OK: sintaxis del servidor y navegador; solo Delivery; validaciones y PWA presentes.');
+if (!server.includes("const services = new Set(['Delivery']);")) throw new Error('El servidor no está limitado a Delivery.');
+console.log('OK: sintaxis servidor/navegador; Cliente/Repartidor; solo Delivery; validaciones y PWA.');
