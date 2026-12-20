@@ -47,5 +47,7 @@ if (!html.includes('data-tab="cliente"') || !html.includes('data-tab="conductor"
 if (!html.includes("+'&service=Delivery'")) throw new Error('El panel Repartidor no filtra solo pedidos Delivery.');
 if (html.includes('data-service="Taxi Auto"') || html.includes('data-service="Taxi Moto"')) throw new Error('La interfaz aún muestra opciones de taxi.');
 if (!html.includes("const p={service:'Delivery'")) throw new Error('El cliente no fuerza solicitudes de Delivery.');
+if (!html.includes("const API_BASE='https://puerta-a-puerta-nsev.onrender.com'")) throw new Error('La interfaz no apunta al servidor de Delivery.');
+if (!server.includes("https://ccindex-html.onrender.com") || !server.includes('Access-Control-Allow-Origin')) throw new Error('Falta CORS para la página Cliente/Repartidor.');
 if (!server.includes("const services = new Set(['Delivery']);")) throw new Error('El servidor no está limitado a Delivery.');
 console.log('OK: sintaxis servidor/navegador; Cliente/Repartidor; solo Delivery; validaciones y PWA.');
