@@ -168,7 +168,8 @@ footer{padding-bottom:28px}
 <script>
 const $=id=>document.getElementById(id);
 let selected='Delivery',orders=[],activeCustomerChat=null,activeDriverChat=null,soundEnabled=false,knownStatuses={};
-async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Error de conexión');return d}
+const API_BASE='https://puerta-a-puerta-nsev.onrender.com';
+async function api(path,opt={}){const r=await fetch(API_BASE+path,{...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Error de conexión');return d}
 const customerHeaders=()=>({'x-customer-phone':$('phone').value.trim()});const driverHeaders=()=>({'x-driver-key':$('driverKey').value.trim(),'x-driver-name':$('driverName').value.trim()});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateOf=o=>new Date(o.created_at||Date.now()).toLocaleString();
