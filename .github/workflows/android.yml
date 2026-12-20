@@ -16,7 +16,6 @@ jobs:
       - run: npm test
       - run: mkdir -p www
       - run: cp index.html manifest.webmanifest sw.js icon.svg www/
-      - run: cp logo.png www/
       - run: npx cap add android
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
