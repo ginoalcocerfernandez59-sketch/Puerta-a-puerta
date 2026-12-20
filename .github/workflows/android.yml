@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APKs
 on:
   push:
     branches: [delivery-only-android]
@@ -6,6 +6,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [cliente, repartidor]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,13 +18,12 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - run: npm install
       - run: npm test
-      - run: mkdir -p www
-      - run: cp index.html manifest.webmanifest sw.js icon.svg www/
+      - run: node scripts/prepare-android.js ${{ matrix.role }}
       - run: npx cap add android
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: puerta-a-puerta-delivery-debug-apk
+          name: puerta-a-puerta-${{ matrix.role }}-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
