@@ -35,7 +35,7 @@ if (!html.includes("body:JSON.stringify({driver:n,service,city:$('driverCity').v
 }
 
 const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
-if (manifest.name !== 'Puerta a Puerta' || manifest.display !== 'standalone' || !manifest.icons?.length) {
+if (manifest.name !== 'Puerta a Puerta Delivery' || manifest.display !== 'standalone' || !manifest.icons?.length) {
   throw new Error('El manifiesto PWA no contiene los datos básicos de instalación.');
 }
 new vm.Script(fs.readFileSync('sw.js', 'utf8'), { filename: 'sw.js' });
