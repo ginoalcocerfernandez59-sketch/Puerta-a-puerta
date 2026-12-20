@@ -8,4 +8,4 @@ Backend Node.js + Express y PostgreSQL en Render. Variables privadas: DATABASE_U
 
 La consulta por teléfono no verifica titularidad mediante OTP. Antes del uso público debe añadirse SMS/OTP o token privado por pedido. Ubicación en vivo, rutas, QR Altoque y pagos digitales tampoco están implementados. Los pedidos requieren conexión al backend.
 
-GitHub Actions compila APK de depuración mediante Capacitor. Es un contenedor Android de esta aplicación web y necesita el backend publicado.
+GitHub Actions compila APK de depuración mediante Capacitor. La compilación usa actualmente el icono SVG temporal; falta integrar el logotipo oficial adjuntado por el propietario antes de considerar la entrega final. Es un contenedor Android de esta aplicación web y necesita el backend publicado.
