@@ -10,7 +10,7 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
-const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
+const services = new Set(['Delivery']);
 const cities = new Set(['Riberalta', 'Guayaramerín']);
 const adminKey = process.env.ADMIN_KEY;
 const driverKey = process.env.DRIVER_KEY;
