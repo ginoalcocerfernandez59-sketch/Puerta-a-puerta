@@ -8,7 +8,7 @@ let html = fs.readFileSync(htmlPath, 'utf8');
 const hiddenRole = role === 'cliente' ? 'repartidor' : 'cliente';
 html = html.replace('</head>', '<style>[data-tab="' + hiddenRole + '"],#' + hiddenRole + '{display:none!important}</style></head>');
 if (role === 'repartidor') {
-  html = html.replace('</body>', '<script>document.querySelector("[data-tab=\\"repartidor\\"]")?.click();</script></body>');
+  html = html.replace('</body>', '<script>document.querySelector(\'[data-tab="repartidor"]\')?.click();</script></body>');
 }
 fs.writeFileSync(htmlPath, html);
 const appId = role === 'cliente' ? 'bo.puertaapuerta.delivery.cliente' : 'bo.puertaapuerta.delivery.repartidor';
