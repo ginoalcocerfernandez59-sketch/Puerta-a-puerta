@@ -2,6 +2,18 @@ const express = require('express');
 const { Pool } = require('pg');
 
 const app = express();
+const allowedOrigins = new Set(['https://ccindex-html.onrender.com']);
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-key, x-driver-name, x-customer-phone, x-admin-key');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.json({ limit: '32kb' }));
 app.use(express.static(__dirname));
 
