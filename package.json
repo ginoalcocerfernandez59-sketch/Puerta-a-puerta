@@ -1,8 +1,8 @@
 {
-  "name": "puerta-a-puerta",
-  "version": "1.0.0",
+  "name": "puerta-a-puerta-delivery",
+  "version": "1.1.0",
   "private": true,
-  "description": "Backend compartido para Puerta a Puerta",
+  "description": "Puerta a Puerta Delivery",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -14,5 +14,10 @@
   "dependencies": {
     "express": "^4.21.2",
     "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
   }
 }

@@ -1,12 +1,12 @@
 {
-  "name": "Puerta a Puerta",
+  "name": "Puerta a Puerta Delivery",
   "short_name": "Puerta a Puerta",
-  "description": "Taxi Auto, Taxi Moto y Delivery",
+  "description": "Pedidos y repartidores de delivery en Riberalta y Guayaramerín",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f3f6fa",
-  "theme_color": "#123b70",
+  "background_color": "#f3f8f4",
+  "theme_color": "#148044",
   "lang": "es",
   "icons": [
     {

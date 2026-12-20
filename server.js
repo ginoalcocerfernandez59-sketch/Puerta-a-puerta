@@ -10,7 +10,7 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
-const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
+const services = new Set(['Delivery']);
 const cities = new Set(['Riberalta', 'Guayaramerín']);
 const adminKey = process.env.ADMIN_KEY;
 const driverKey = process.env.DRIVER_KEY;
@@ -23,7 +23,7 @@ async function initDb() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
       id BIGSERIAL PRIMARY KEY,
-      service TEXT NOT NULL CHECK (service IN ('Taxi Auto','Taxi Moto','Delivery')),
+      service TEXT NOT NULL CHECK (service = 'Delivery'),
       city TEXT NOT NULL DEFAULT 'Riberalta',
       customer TEXT NOT NULL,
       phone TEXT NOT NULL,
