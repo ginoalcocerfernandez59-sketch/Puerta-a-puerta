@@ -50,4 +50,5 @@ if (!html.includes("const p={service:'Delivery'")) throw new Error('El cliente n
 if (!html.includes("const API_BASE='https://puerta-a-puerta-nsev.onrender.com'")) throw new Error('La interfaz no apunta al servidor de Delivery.');
 if (!server.includes("https://ccindex-html.onrender.com") || !server.includes('Access-Control-Allow-Origin')) throw new Error('Falta CORS para la página Cliente/Repartidor.');
 if (!server.includes("const services = new Set(['Delivery']);")) throw new Error('El servidor no está limitado a Delivery.');
+if (!server.includes('DROP CONSTRAINT IF EXISTS orders_service_check') || !server.includes("CHECK (service IN ('Taxi Auto','Taxi Moto','Delivery'))")) throw new Error('Falta la migración compatible de la restricción de servicios.');
 console.log('OK: sintaxis servidor/navegador; Cliente/Repartidor; solo Delivery; validaciones y PWA.');
