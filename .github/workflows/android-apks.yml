@@ -61,6 +61,8 @@ jobs:
           fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
           NODE
           npx cap add android
+          # Permisos Android necesarios para que el WebView pueda solicitar GPS en tiempo de ejecución.
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-feature android:name="android.hardware.location.gps" />' android/app/src/main/AndroidManifest.xml
           npx cap sync android
         env:
           APP_ID: ${{ matrix.app_id }}
