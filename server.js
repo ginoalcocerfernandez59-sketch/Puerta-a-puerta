@@ -62,6 +62,16 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_locations (
+      order_id BIGINT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+      driver TEXT NOT NULL,
+      latitude DOUBLE PRECISION NOT NULL,
+      longitude DOUBLE PRECISION NOT NULL,
+      accuracy DOUBLE PRECISION,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   console.log('Base de datos lista.');
 }
 
@@ -325,6 +335,50 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudieron cargar los pedidos.' });
+  }
+});
+
+app.post('/api/orders/:id/location', requireDriver, async (req, res) => {
+  const driverName = (req.get('x-driver-name') || '').trim();
+  const { latitude, longitude, accuracy } = req.body || {};
+  if (!validOrderId(req.params.id) || !driverName ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100000))) {
+    return res.status(400).json({ error: 'Ubicación GPS no válida.' });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO order_locations(order_id,driver,latitude,longitude,accuracy,updated_at)
+       SELECT id,$2,$3,$4,$5,NOW() FROM orders
+       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó')
+       ON CONFLICT(order_id) DO UPDATE SET driver=EXCLUDED.driver,
+         latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
+         accuracy=EXCLUDED.accuracy,updated_at=NOW()
+       RETURNING order_id,latitude,longitude,accuracy,updated_at`,
+      [req.params.id, driverName, latitude, longitude, accuracy ?? null]
+    );
+    if (!result.rowCount) return res.status(403).json({ error: 'El pedido no está asignado a este repartidor o ya terminó.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo guardar la ubicación GPS.' });
+  }
+});
+
+app.get('/api/orders/:id/location', async (req, res) => {
+  if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Pedido no válido.' });
+  try {
+    const party = await authorizeOrderParty(req, res);
+    if (!party) return;
+    const result = await pool.query(
+      'SELECT latitude,longitude,accuracy,updated_at FROM order_locations WHERE order_id=$1',
+      [req.params.id]
+    );
+    res.json(result.rows[0] || null);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo consultar la ubicación.' });
   }
 });
 
