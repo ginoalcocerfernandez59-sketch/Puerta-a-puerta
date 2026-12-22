@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/index.html
-          printf '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>Abriendo Puerta a Puerta...</body></html>' > www/index.html
+          # Conservar la aplicación real en el paquete local como respaldo sin conexión.
           npm init -y
           npm install @capacitor/core@6.2.1 @capacitor/android@6.2.1
           npm install --save-dev @capacitor/cli@6.2.1
