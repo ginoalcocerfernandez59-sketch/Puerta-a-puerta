@@ -52,6 +52,10 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 10, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2), ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  // Compatibilidad con bases de datos creadas por versiones anteriores.
+  // La API solo acepta Delivery; se conserva el CHECK ampliado para no romper registros históricos.
+  await pool.query(`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_service_check`);
+  await pool.query(`ALTER TABLE orders ADD CONSTRAINT orders_service_check CHECK (service IN ('Taxi Auto','Taxi Moto','Delivery'))`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS order_messages (
       id BIGSERIAL PRIMARY KEY,
