@@ -1,0 +1,33 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-android.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android project
+        run: flutter create --platforms=android --project-name puerta_a_puerta --org bo.puertaapuerta mobile_build
+      - name: Copy app source and Android permissions
+        run: |
+          cp mobile/pubspec.yaml mobile_build/pubspec.yaml
+          cp -R mobile/lib/. mobile_build/lib/
+          cp mobile/android/app/src/main/AndroidManifest.xml mobile_build/android/app/src/main/AndroidManifest.xml
+      - name: Resolve packages
+        working-directory: mobile_build
+        run: flutter pub get
+      - name: Build release APK
+        working-directory: mobile_build
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: puerta-a-puerta-delivery-apk
+          path: mobile_build/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
