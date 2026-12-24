@@ -33,6 +33,8 @@ class _HomePageState extends State<HomePage> {
   final name = TextEditingController(), phone = TextEditingController(), pickupText = TextEditingController(), destinationText = TextEditingController();
   final driverName = TextEditingController(), driverKey = TextEditingController();
   LatLng? pickup, destination, driverPosition, customerDriverPosition;
+  List<LatLng> roadRoute = [];
+  bool routeLoading = false;
   String choosing = 'pickup', note = '';
   List<dynamic> orders = [];
   int? activeOrderId;
@@ -52,6 +54,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   String pointText(LatLng? p, String fallback) => p == null ? fallback : 'Mapa: ${p.latitude.toStringAsFixed(6)},${p.longitude.toStringAsFixed(6)}';
+
+  Future<void> calculateRoadRoute() async {
+    if (pickup == null || destination == null) { if (mounted) setState(() => roadRoute = []); return; }
+    setState(() => routeLoading = true);
+    try {
+      final a = pickup!, b = destination!;
+      final uri = Uri.parse('https://router.project-osrm.org/route/v1/driving/${a.longitude},${a.latitude};${b.longitude},${b.latitude}?overview=full&geometries=geojson');
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw Exception('No se pudo calcular la ruta vial');
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final routes = data['routes'] as List<dynamic>? ?? [];
+      if (routes.isEmpty) throw Exception('No hay ruta vial disponible entre esos puntos');
+      final coords = (routes.first['geometry']['coordinates'] as List<dynamic>);
+      final points = coords.map((v) => LatLng((v[1] as num).toDouble(), (v[0] as num).toDouble())).toList();
+      if (mounted) setState(() => roadRoute = points);
+    } catch (_) {
+      if (mounted) setState(() => roadRoute = [pickup!, destination!]);
+    } finally { if (mounted) setState(() => routeLoading = false); }
+  }
 
   Future<void> requestDelivery() async {
     if (name.text.trim().isEmpty || phone.text.trim().isEmpty || pickup == null || destination == null) {
@@ -125,10 +146,11 @@ class _HomePageState extends State<HomePage> {
     SizedBox(height:330, child: FlutterMap(
       options: MapOptions(initialCenter:riberalta, initialZoom:14, onTap:(tap,p) {
         setState(() { if(choosing=='pickup') pickup=p; else destination=p; });
+        if (pickup != null && destination != null) calculateRoadRoute();
       }),
       children:[
         TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName:'bo.puertaapuerta.delivery'),
-        if(pickup!=null && destination!=null) PolylineLayer(polylines:[Polyline(points:[pickup!,destination!],strokeWidth:4,color:Colors.green)]),
+        if(roadRoute.length>1) PolylineLayer(polylines:[Polyline(points:roadRoute,strokeWidth:5,color:Colors.green)]),
         MarkerLayer(markers:[
           if(pickup!=null) Marker(point:pickup!, width:42,height:48,child:const Icon(Icons.location_on,color:Colors.green,size:42)),
           if(destination!=null) Marker(point:destination!,width:42,height:48,child:const Icon(Icons.flag,color:Colors.red,size:38)),
@@ -143,6 +165,7 @@ class _HomePageState extends State<HomePage> {
     ]),
     Text('Recogida: ${pickup==null?'Sin marcar':'${pickup!.latitude.toStringAsFixed(5)}, ${pickup!.longitude.toStringAsFixed(5)}'}'),
     Text('Entrega: ${destination==null?'Sin marcar':'${destination!.latitude.toStringAsFixed(5)}, ${destination!.longitude.toStringAsFixed(5)}'}'),
+    if(routeLoading) const Padding(padding:EdgeInsets.only(top:6),child:Text('Calculando ruta por calles...')),
   ]);
 
   Widget customerView() => ListView(padding:const EdgeInsets.all(16), children:[
