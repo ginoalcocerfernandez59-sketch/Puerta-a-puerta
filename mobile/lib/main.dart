@@ -128,6 +128,7 @@ class _HomePageState extends State<HomePage> {
       }),
       children:[
         TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName:'bo.puertaapuerta.delivery'),
+        if(pickup!=null && destination!=null) PolylineLayer(polylines:[Polyline(points:[pickup!,destination!],strokeWidth:4,color:Colors.green)]),
         MarkerLayer(markers:[
           if(pickup!=null) Marker(point:pickup!, width:42,height:48,child:const Icon(Icons.location_on,color:Colors.green,size:42)),
           if(destination!=null) Marker(point:destination!,width:42,height:48,child:const Icon(Icons.flag,color:Colors.red,size:38)),
