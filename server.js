@@ -15,7 +15,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(express.static(__dirname));
 
 const pool = new Pool({
@@ -84,6 +84,18 @@ async function initDb() {
       balance_change NUMERIC(12,2) NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE(order_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS recharge_requests (
+      id BIGSERIAL PRIMARY KEY,
+      driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+      amount NUMERIC(12,2) NOT NULL CHECK (amount >= 20),
+      receipt_data TEXT NOT NULL,
+      receipt_mime TEXT NOT NULL CHECK (receipt_mime IN ('image/jpeg','image/png','image/webp')),
+      status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente','Aprobada','Rechazada')),
+      reviewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
   await pool.query(`
@@ -412,6 +424,83 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
+
+app.post('/api/driver/recharge-requests', requireDriver, async (req,res) => {
+  const amount=Number(req.body?.amount);
+  const data=typeof req.body?.receipt_data==='string'?req.body.receipt_data:'';
+  const mime=String(req.body?.receipt_mime||'');
+  const match=data.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if(!Number.isFinite(amount)||amount<20||amount>1000000||Math.round(amount*100)!==amount*100)
+    return res.status(400).json({error:'La recarga mínima es Bs 20. Ingresa un monto válido.'});
+  if(!match||match[1]!==mime||Buffer.byteLength(match[2],'base64')>5*1024*1024)
+    return res.status(400).json({error:'Adjunta una foto JPG, PNG o WEBP de máximo 5 MB.'});
+  try{
+    const account=await pool.query('SELECT id,name FROM drivers WHERE LOWER(name)=LOWER($1) AND active=TRUE LIMIT 1',[req.driverAccount.name]);
+    if(!account.rowCount)return res.status(404).json({error:'No se encontró la cuenta activa del conductor.'});
+    const pending=await pool.query("SELECT id FROM recharge_requests WHERE driver_id=$1 AND status='Pendiente' LIMIT 1",[account.rows[0].id]);
+    if(pending.rowCount)return res.status(409).json({error:'Ya tienes una recarga pendiente de verificación. Espera la revisión.'});
+    const result=await pool.query(
+      'INSERT INTO recharge_requests(driver_id,amount,receipt_data,receipt_mime) VALUES($1,$2,$3,$4) RETURNING id,amount,status,created_at',
+      [account.rows[0].id,amount,data,mime]
+    );
+    res.status(201).json({...result.rows[0],driver_name:account.rows[0].name});
+  }catch(err){console.error(err);res.status(503).json({error:'No se pudo enviar el comprobante. Intenta nuevamente.'});}
+});
+
+app.get('/api/driver/recharge-requests', requireDriver, async (req,res) => {
+  try{
+    const result=await pool.query(
+      'SELECT id,amount,status,created_at,reviewed_at FROM recharge_requests WHERE driver_id=(SELECT id FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1) ORDER BY created_at DESC LIMIT 10',
+      [req.driverAccount.name]
+    );
+    res.json(result.rows);
+  }catch(err){console.error(err);res.status(503).json({error:'No se pudo consultar el estado de tus recargas.'});}
+});
+
+app.get('/api/admin/recharge-requests', requireOwner, async (req,res) => {
+  const status=['Pendiente','Aprobada','Rechazada'].includes(req.query.status)?req.query.status:'Pendiente';
+  try{
+    const result=await pool.query(
+      `SELECT r.id,r.amount,r.receipt_data,r.receipt_mime,r.status,r.created_at,r.reviewed_at,d.id AS driver_id,d.name AS driver_name
+       FROM recharge_requests r JOIN drivers d ON d.id=r.driver_id
+       WHERE r.status=$1 ORDER BY r.created_at ASC LIMIT 200`,[status]
+    );
+    res.json(result.rows);
+  }catch(err){console.error(err);res.status(503).json({error:'No se pudieron cargar los comprobantes.'});}
+});
+
+app.post('/api/admin/recharge-requests/:id/approve', requireOwner, async (req,res) => {
+  if(!/^\\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const request=await client.query(
+      `SELECT r.id,r.driver_id,r.amount,r.status,d.name FROM recharge_requests r
+       JOIN drivers d ON d.id=r.driver_id WHERE r.id=$1 FOR UPDATE OF r`,[req.params.id]
+    );
+    if(!request.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Comprobante no encontrado.'});}
+    const r=request.rows[0];
+    if(r.status!=='Pendiente'){await client.query('ROLLBACK');return res.status(409).json({error:'Esta recarga ya fue revisada.'});}
+    const driver=await client.query('SELECT id,wallet_balance FROM drivers WHERE id=$1 AND active=TRUE FOR UPDATE',[r.driver_id]);
+    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'La cuenta del conductor no está activa.'});}
+    const amount=Number(r.amount),central=Math.round(amount*10)/100,credit=Math.round(amount*90)/100;
+    const balance=await client.query('UPDATE drivers SET wallet_balance=wallet_balance+$1,updated_at=NOW() WHERE id=$2 RETURNING wallet_balance',[credit,r.driver_id]);
+    await client.query("INSERT INTO wallet_transactions(driver_id,type,gross_amount,central_amount,balance_change) VALUES($1,'recarga',$2,$3,$4)",[r.driver_id,amount,central,credit]);
+    await client.query("UPDATE recharge_requests SET status='Aprobada',reviewed_at=NOW() WHERE id=$1",[r.id]);
+    await client.query('COMMIT');
+    res.json({id:r.id,driver_name:r.name,recharge:amount,central_share:central,driver_credit:credit,wallet_balance:Number(balance.rows[0].wallet_balance),status:'Aprobada'});
+  }catch(err){await client.query('ROLLBACK');console.error(err);res.status(503).json({error:'No se pudo aprobar la recarga.'});}
+  finally{client.release();}
+});
+
+app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res) => {
+  if(!/^\\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
+  try{
+    const result=await pool.query("UPDATE recharge_requests SET status='Rechazada',reviewed_at=NOW() WHERE id=$1 AND status='Pendiente' RETURNING id,status",[req.params.id]);
+    if(!result.rowCount)return res.status(409).json({error:'La recarga no está pendiente o ya fue revisada.'});
+    res.json(result.rows[0]);
+  }catch(err){console.error(err);res.status(503).json({error:'No se pudo rechazar la recarga.'});}
+});
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
