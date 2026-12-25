@@ -429,7 +429,7 @@ app.post('/api/driver/recharge-requests', requireDriver, async (req,res) => {
   const amount=Number(req.body?.amount);
   const data=typeof req.body?.receipt_data==='string'?req.body.receipt_data:'';
   const mime=String(req.body?.receipt_mime||'');
-  const match=data.match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match=data.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if(!Number.isFinite(amount)||amount<20||amount>1000000||Math.round(amount*100)!==amount*100)
     return res.status(400).json({error:'La recarga mínima es Bs 20. Ingresa un monto válido.'});
   if(!match||match[1]!==mime||Buffer.byteLength(match[2],'base64')>5*1024*1024)
@@ -470,7 +470,7 @@ app.get('/api/admin/recharge-requests', requireOwner, async (req,res) => {
 });
 
 app.post('/api/admin/recharge-requests/:id/approve', requireOwner, async (req,res) => {
-  if(!/^\\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
+  if(!/^\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
@@ -494,7 +494,7 @@ app.post('/api/admin/recharge-requests/:id/approve', requireOwner, async (req,re
 });
 
 app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res) => {
-  if(!/^\\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
+  if(!/^\d+$/.test(req.params.id))return res.status(400).json({error:'Solicitud no válida.'});
   try{
     const result=await pool.query("UPDATE recharge_requests SET status='Rechazada',reviewed_at=NOW() WHERE id=$1 AND status='Pendiente' RETURNING id,status",[req.params.id]);
     if(!result.rowCount)return res.status(409).json({error:'La recarga no está pendiente o ya fue revisada.'});
@@ -527,7 +527,7 @@ app.post('/api/admin/drivers/:id/renew', requireOwner, (_req,res) => res.status(
 
 app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => {
   const amount = Number(req.body?.amount);
-  if (!/^\\d+$/.test(req.params.id) || !Number.isFinite(amount) || amount < 1 || amount > 1000000 || Math.round(amount*100)!==amount*100) return res.status(400).json({error:'Indica una recarga válida en bolivianos.'});
+  if (!/^\d+$/.test(req.params.id) || !Number.isFinite(amount) || amount < 1 || amount > 1000000 || Math.round(amount*100)!==amount*100) return res.status(400).json({error:'Indica una recarga válida en bolivianos.'});
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
