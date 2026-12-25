@@ -72,6 +72,20 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS wallet_transactions (
+      id BIGSERIAL PRIMARY KEY,
+      driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+      order_id BIGINT REFERENCES orders(id) ON DELETE SET NULL,
+      type TEXT NOT NULL CHECK (type IN ('recarga','servicio')),
+      gross_amount NUMERIC(12,2) NOT NULL,
+      central_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+      balance_change NUMERIC(12,2) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(order_id)
+    )
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS driver_payments (
       id BIGSERIAL PRIMARY KEY,
@@ -115,7 +129,7 @@ function requireAdmin(req, res, next) {
 async function findDriverAccount(name, code) {
   if (!name || !code) return null;
   const codeHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
-  const result = await pool.query(`SELECT id,name,active,paid_until,(paid_until > NOW()) AS paid FROM drivers WHERE LOWER(name)=LOWER($1) AND code_hash=$2 LIMIT 1`, [String(name).trim(), codeHash]);
+  const result = await pool.query(`SELECT id,name,active,paid_until,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) AND code_hash=$2 LIMIT 1`, [String(name).trim(), codeHash]);
   return result.rows[0] || null;
 }
 async function requireDriver(req, res, next) {
@@ -129,7 +143,6 @@ async function requireDriver(req, res, next) {
       return next();
     }
     if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
-    if (!account.paid) return res.status(403).json({ error: 'Tu semana de uso venció. Renueva por Bs 20 para volver a recibir solicitudes.' });
     req.driverAccount = account;
     next();
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo verificar tu acceso.' }); }
@@ -188,7 +201,6 @@ app.get('/api/orders', async (req, res) => {
       const account = await findDriverAccount(req.get('x-driver-name'), code);
       const legacy = !account && driverKey && code === driverKey;
       if (!legacy && (!account || !account.active)) return res.status(401).json({ error: 'Código de conductor no válido.' });
-      if (!legacy && !account.paid) return res.status(403).json({ error: 'Semana vencida. Renueva por Bs 20 para continuar.' });
     }
     if (isDriver) {
       const { service, status, city } = req.query;
@@ -236,7 +248,7 @@ async function authorizeOrderParty(req, res) {
   const driverName = (req.get('x-driver-name') || '').trim();
   const driverCode = (req.get('x-driver-key') || '').trim();
   const driverAccount = await findDriverAccount(driverName, driverCode);
-  const isDriver = Boolean((driverAccount && driverAccount.active && driverAccount.paid) || (driverName && driverKey && driverCode === driverKey));
+  const isDriver = Boolean((driverAccount && driverAccount.active) || (driverName && driverKey && driverCode === driverKey));
   const phone = (req.get('x-customer-phone') || '').trim();
   if (isDriver && driverName) {
     const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND driver=$2', [req.params.id, driverName]);
@@ -292,21 +304,32 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   if (!validOrderId(req.params.id) || !driverName || !Number.isFinite(fare) || fare < 0 || fare > 100000) {
     return res.status(400).json({ error: 'Indica un monto válido en bolivianos.' });
   }
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      `UPDATE orders SET status='Completado', fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
-       WHERE id=$1 AND driver=$2 AND status IN ('Viaje en curso','Conductor llegó')
-       RETURNING id,status,driver,fare,payment_status`,
-      [req.params.id, driverName, Number(req.body?.fare)]
-    );
-    if (!result.rowCount) {
+    await client.query('BEGIN');
+    const order = await client.query(`SELECT id,driver,status FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
+    if (!order.rowCount || !['Viaje en curso','Conductor llegó'].includes(order.rows[0].status)) {
+      await client.query('ROLLBACK');
       return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
     }
-    res.json(result.rows[0]);
+    const account = await client.query('SELECT id,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) FOR UPDATE', [driverName]);
+    if (!account.rowCount) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'No se encontró la cuenta del conductor.' }); }
+    if (Number(account.rows[0].wallet_balance) < 1) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Saldo insuficiente. Debes recargar para finalizar este servicio.' }); }
+    const updated = await client.query(
+      `UPDATE orders SET status='Completado', fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
+       WHERE id=$1 AND driver=$2
+       RETURNING id,status,driver,fare,payment_status`,
+      [req.params.id, driverName, fare]
+    );
+    const balance = await client.query(`UPDATE drivers SET wallet_balance=wallet_balance-1,updated_at=NOW() WHERE id=$1 RETURNING wallet_balance`, [account.rows[0].id]);
+    await client.query(`INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,0,-1)`, [account.rows[0].id, req.params.id]);
+    await client.query('COMMIT');
+    res.json({ ...updated.rows[0], deducted: 1, wallet_balance: balance.rows[0].wallet_balance });
   } catch (err) {
+    await client.query('ROLLBACK');
     console.error(err);
     res.status(503).json({ error: 'No se pudo finalizar el servicio.' });
-  }
+  } finally { client.release(); }
 });
 
 app.get('/api/orders/:id/messages', async (req, res) => {
@@ -350,6 +373,8 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona una ciudad válida.' });
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
+    const account = await pool.query('SELECT wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [driver.trim()]);
+    if (account.rowCount && Number(account.rows[0].wallet_balance) < 1) return res.status(402).json({ error: 'Tu saldo está agotado. Recarga para aceptar servicios.' });
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1
        WHERE id=$2 AND status='Pendiente' AND service=$3 AND city=$4
@@ -409,20 +434,7 @@ app.post('/api/admin/drivers', requireOwner, async (req, res) => {
   }
 });
 
-app.post('/api/admin/drivers/:id/renew', requireOwner, async (req, res) => {
-  const amount = Number(req.body?.amount);
-  if (!/^\d+$/.test(req.params.id) || amount !== 20) return res.status(400).json({ error: 'La renovación semanal debe registrarse por Bs 20 exactos.' });
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const updated = await client.query(`UPDATE drivers SET paid_until=GREATEST(COALESCE(paid_until,NOW()),NOW())+INTERVAL '7 days',updated_at=NOW() WHERE id=$1 AND active=TRUE RETURNING id,name,paid_until`, [req.params.id]);
-    if (!updated.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Conductor no encontrado o desactivado.' }); }
-    await client.query('INSERT INTO driver_payments(driver_id,amount,weeks,paid_until) VALUES($1,20,1,$2)', [req.params.id,updated.rows[0].paid_until]);
-    await client.query('COMMIT');
-    res.json({ ...updated.rows[0], amount:20, message:'Renovación registrada: 7 días de acceso.' });
-  } catch (err) { await client.query('ROLLBACK'); console.error(err); res.status(503).json({ error: 'No se pudo registrar la renovación.' }); }
-  finally { client.release(); }
-});
+app.post('/api/admin/drivers/:id/renew', requireOwner, (_req,res) => res.status(410).json({error:'El cobro semanal fue reemplazado por recargas.'}));
 
 app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
@@ -433,7 +445,12 @@ app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cambiar el estado.' }); }
 });
 
-app.get('/api/driver/access', requireDriver, (req,res) => res.json({name:req.driverAccount.name,weekly_fee:20,paid_until:req.driverAccount.paid_until,paid:true}));
+app.get('/api/driver/access', requireDriver, async (req,res) => {
+  try {
+    const result = await pool.query('SELECT wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
+    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,recharge_share:0.10,driver_share:0.90});
+  } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el saldo.'}); }
+});
 
 app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
   try {
