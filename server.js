@@ -404,7 +404,7 @@ app.post('/api/admin/drivers', requireOwner, async (req, res) => {
 
 app.post('/api/admin/drivers/:id/renew', requireOwner, async (req, res) => {
   const amount = Number(req.body?.amount);
-  if (!/^\\d+$/.test(req.params.id) || amount !== 20) return res.status(400).json({ error: 'La renovación semanal debe registrarse por Bs 20 exactos.' });
+  if (!/^\d+$/.test(req.params.id) || amount !== 20) return res.status(400).json({ error: 'La renovación semanal debe registrarse por Bs 20 exactos.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -418,7 +418,7 @@ app.post('/api/admin/drivers/:id/renew', requireOwner, async (req, res) => {
 });
 
 app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
-  if (!/^\\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
+  if (!/^\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
   try {
     const result = await pool.query('UPDATE drivers SET active=$1,updated_at=NOW() WHERE id=$2 RETURNING id,name,active,paid_until', [req.body.active,req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Conductor no encontrado.' });
