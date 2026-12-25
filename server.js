@@ -415,7 +415,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,active,paid_until,(paid_until > NOW()) AS paid, GREATEST(0,CEIL(EXTRACT(EPOCH FROM (paid_until-NOW()))/86400))::int AS days_left FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,active,wallet_balance FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
