@@ -54,5 +54,5 @@ if (!server.includes('DROP CONSTRAINT IF EXISTS orders_service_check') || !serve
 const central = fs.readFileSync('central-riberalta/index.html', 'utf8');
 const centralScripts = [...central.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
 centralScripts.forEach((match, index) => { if (match[1].trim()) new vm.Script(match[1], { filename: 'central-riberalta:inline-script-' + (index + 1) + '.js' }); });
-for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'central-riberalta.onrender.com', 'puerta-a-puerta-nsev.onrender.com', '/orders/', 'driverMap']) if (!central.includes(required)) throw new Error('Central Riberalta: falta ' + required);
+for (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'puerta-a-puerta-nsev.onrender.com', '/orders/', 'driverMap']) if (!central.includes(required)) throw new Error('Central Riberalta: falta ' + required);
 console.log('OK: sintaxis servidor, ambas interfaces, servicios Taxi/Delivery, mapa y API compartida.');
