@@ -45,13 +45,13 @@ async function initDb() {
       status TEXT NOT NULL DEFAULT 'Pendiente',
       driver TEXT NOT NULL DEFAULT '',
       fare NUMERIC(12,2),
-      commission_rate NUMERIC(5,2) NOT NULL DEFAULT 10,
-      commission_amount NUMERIC(12,2),
+      commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+      commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
       payment_status TEXT NOT NULL DEFAULT 'Pendiente',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 10, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2), ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0; ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0; UPDATE orders SET commission_rate=0, commission_amount=0; ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
   // La API solo acepta Delivery; se conserva el CHECK ampliado para no romper registros históricos.
   await pool.query(`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_service_check`);
@@ -233,15 +233,16 @@ app.patch('/api/orders/:id/start-trip', requireDriver, async (req, res) => {
 
 app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   const driverName = (req.get('x-driver-name') || '').trim();
-  if (!validOrderId(req.params.id) || !driverName) {
-    return res.status(400).json({ error: 'Datos del conductor no válidos.' });
+  const fare = Number(req.body?.fare);
+  if (!validOrderId(req.params.id) || !driverName || !Number.isFinite(fare) || fare < 0 || fare > 100000) {
+    return res.status(400).json({ error: 'Indica un monto válido en bolivianos.' });
   }
   try {
     const result = await pool.query(
-      `UPDATE orders SET status='Completado'
-       WHERE id=$1 AND driver=$2 AND status='Conductor llegó'
-       RETURNING id,status,driver`,
-      [req.params.id, driverName]
+      `UPDATE orders SET status='Completado', fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
+       WHERE id=$1 AND driver=$2 AND status IN ('Viaje en curso','Conductor llegó')
+       RETURNING id,status,driver,fare,payment_status`,
+      [req.params.id, driverName, Number(req.body?.fare)]
     );
     if (!result.rowCount) {
       return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
@@ -318,8 +319,8 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `UPDATE orders SET fare=$1, commission_rate=10,
-       commission_amount=ROUND(($1 * 10 / 100)::numeric, 2), payment_status=$2
+      `UPDATE orders SET fare=$1, commission_rate=0,
+       commission_amount=0, payment_status=$2
        WHERE id=$3 RETURNING id, fare, commission_rate, commission_amount, payment_status`,
       [fare, paymentStatus, req.params.id]
     );
@@ -337,10 +338,10 @@ app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
     const result = await pool.query(`
       SELECT
         COUNT(*) FILTER (WHERE fare IS NOT NULL) AS priced_orders,
-        COALESCE(SUM(commission_amount), 0) AS commission_total,
-        COALESCE(SUM(commission_amount) FILTER (WHERE payment_status='Pagado'), 0) AS commission_paid,
-        COALESCE(SUM(commission_amount) FILTER (WHERE payment_status='Pendiente'), 0) AS commission_pending,
-        COALESCE(SUM(fare - COALESCE(commission_amount, 0)) FILTER (WHERE fare IS NOT NULL), 0) AS driver_total
+        0::numeric AS commission_total,
+        0::numeric AS commission_paid,
+        0::numeric AS commission_pending,
+        COALESCE(SUM(fare) FILTER (WHERE fare IS NOT NULL), 0) AS driver_total
       FROM orders
     `);
     res.json(result.rows[0]);
@@ -373,7 +374,7 @@ app.post('/api/orders/:id/location', requireDriver, async (req, res) => {
     const result = await pool.query(
       `INSERT INTO order_locations(order_id,driver,latitude,longitude,accuracy,updated_at)
        SELECT id,$2,$3,$4,$5,NOW() FROM orders
-       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó')
+       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
        ON CONFLICT(order_id) DO UPDATE SET driver=EXCLUDED.driver,
          latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
          accuracy=EXCLUDED.accuracy,updated_at=NOW()
