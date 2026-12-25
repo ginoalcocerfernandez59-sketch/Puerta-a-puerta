@@ -179,7 +179,11 @@ app.post('/api/orders', async (req, res) => {
 app.get('/api/orders', async (req, res) => {
   try {
     const isDriver = Boolean((req.get('x-driver-name') || '').trim());
-    if (isDriver && (!driverKey || req.get('x-driver-key') !== driverKey)) return res.status(401).json({ error: 'Código de conductor incorrecto.' });
+    if (isDriver) {
+      const account = await findDriverAccount(req.get('x-driver-name'), req.get('x-driver-key'));
+      if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido.' });
+      if (!account.paid) return res.status(403).json({ error: 'Semana vencida. Renueva por Bs 20 para continuar.' });
+    }
     if (isDriver) {
       const { service, status, city } = req.query;
       if (service && !services.has(service)) {
@@ -223,8 +227,9 @@ app.get('/api/orders', async (req, res) => {
 function validOrderId(id) { return /^\d+$/.test(id); }
 
 async function authorizeOrderParty(req, res) {
-  const isDriver = Boolean(driverKey && req.get('x-driver-key') === driverKey);
   const driverName = (req.get('x-driver-name') || '').trim();
+  const driverAccount = await findDriverAccount(driverName, req.get('x-driver-key'));
+  const isDriver = Boolean(driverAccount && driverAccount.active && driverAccount.paid);
   const phone = (req.get('x-customer-phone') || '').trim();
   if (isDriver && driverName) {
     const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND driver=$2', [req.params.id, driverName]);
@@ -375,6 +380,53 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
+
+app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
+  try {
+    const result = await pool.query(`SELECT id,name,active,paid_until,(paid_until > NOW()) AS paid, GREATEST(0,CEIL(EXTRACT(EPOCH FROM (paid_until-NOW()))/86400))::int AS days_left FROM drivers ORDER BY name ASC`);
+    res.json(result.rows);
+  } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
+});
+
+app.post('/api/admin/drivers', requireOwner, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 80) return res.status(400).json({ error: 'Escribe un nombre de hasta 80 caracteres.' });
+  const code = crypto.randomBytes(5).toString('hex').toUpperCase();
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  try {
+    const result = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,paid_until', [name,codeHash]);
+    res.status(201).json({ ...result.rows[0], code, message: 'Código creado. Entrégalo en privado; no se volverá a mostrar.' });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Ya existe un conductor con ese nombre.' });
+    console.error(err); res.status(503).json({ error: 'No se pudo crear el código.' });
+  }
+});
+
+app.post('/api/admin/drivers/:id/renew', requireOwner, async (req, res) => {
+  const amount = Number(req.body?.amount);
+  if (!/^\\d+$/.test(req.params.id) || amount !== 20) return res.status(400).json({ error: 'La renovación semanal debe registrarse por Bs 20 exactos.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const updated = await client.query(`UPDATE drivers SET paid_until=GREATEST(COALESCE(paid_until,NOW()),NOW())+INTERVAL '7 days',updated_at=NOW() WHERE id=$1 AND active=TRUE RETURNING id,name,paid_until`, [req.params.id]);
+    if (!updated.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Conductor no encontrado o desactivado.' }); }
+    await client.query('INSERT INTO driver_payments(driver_id,amount,weeks,paid_until) VALUES($1,20,1,$2)', [req.params.id,updated.rows[0].paid_until]);
+    await client.query('COMMIT');
+    res.json({ ...updated.rows[0], amount:20, message:'Renovación registrada: 7 días de acceso.' });
+  } catch (err) { await client.query('ROLLBACK'); console.error(err); res.status(503).json({ error: 'No se pudo registrar la renovación.' }); }
+  finally { client.release(); }
+});
+
+app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
+  if (!/^\\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
+  try {
+    const result = await pool.query('UPDATE drivers SET active=$1,updated_at=NOW() WHERE id=$2 RETURNING id,name,active,paid_until', [req.body.active,req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Conductor no encontrado.' });
+    res.json(result.rows[0]);
+  } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cambiar el estado.' }); }
+});
+
+app.get('/api/driver/access', requireDriver, (req,res) => res.json({name:req.driverAccount.name,weekly_fee:20,paid_until:req.driverAccount.paid_until,paid:true}));
 
 app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
   try {
