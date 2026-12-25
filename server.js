@@ -213,6 +213,24 @@ app.patch('/api/orders/:id/arrival', requireDriver, async (req, res) => {
   }
 });
 
+app.patch('/api/orders/:id/start-trip', requireDriver, async (req, res) => {
+  const driverName = (req.get('x-driver-name') || '').trim();
+  if (!validOrderId(req.params.id) || !driverName) return res.status(400).json({ error: 'Datos del conductor no válidos.' });
+  try {
+    const result = await pool.query(
+      `UPDATE orders SET status='Viaje en curso'
+       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó')
+       RETURNING id,status,driver`,
+      [req.params.id, driverName]
+    );
+    if (!result.rowCount) return res.status(409).json({ error: 'Primero acepta el servicio y confirma la recogida del pasajero.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo iniciar el viaje.' });
+  }
+});
+
 app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   const driverName = (req.get('x-driver-name') || '').trim();
   if (!validOrderId(req.params.id) || !driverName) {
@@ -226,7 +244,7 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       [req.params.id, driverName]
     );
     if (!result.rowCount) {
-      return res.status(409).json({ error: 'Solo puedes finalizar un servicio asignado a tu nombre después de avisar tu llegada.' });
+      return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
     }
     res.json(result.rows[0]);
   } catch (err) {
