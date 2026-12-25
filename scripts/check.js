@@ -12,7 +12,7 @@ if (server.includes('commission_amount=ROUND(($1 * 10 / 100)')) throw new Error(
 const requiredUi = ['Taxi Auto','Taxi Moto','Delivery','driverMap','customerLiveMap','router.project-osrm.org/route/v1/driving','customerTrailLine','Total a pagar al conductor','finalFare','function complete()','startGPS()'];
 for (const item of requiredUi) if (!html.includes(item)) throw new Error('Interfaz: falta ' + item);
 if (!html.includes("localStorage.setItem('central-active-order'")) throw new Error('No se guarda el seguimiento del pasajero.');
-const requiredBilling = ['CREATE TABLE IF NOT EXISTS drivers','CREATE TABLE IF NOT EXISTS driver_payments','async function requireDriver','Tu semana de uso venció','app.post(\'/api/admin/drivers\'','app.post(\'/api/admin/drivers/:id/renew\'','amount !== 20','INTERVAL \'7 days\'','app.get(\'/api/driver/access\''];
-for (const item of requiredBilling) if (!server.includes(item)) throw new Error('Cobro semanal: falta ' + item);
-if (!html.includes('Administración privada') || !html.includes('Registrar pago Bs 20')) throw new Error('Falta el panel de control de conductores.');
-console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y control semanal Bs 20.');
+const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:1','wallet_balance=wallet_balance-1','type, gross_amount'];
+for (const item of requiredWallet) if (!server.includes(item)) throw new Error('Billetera de conductores: falta ' + item);
+if (!html.includes('id="wallet"') || !html.includes('Bs 1 por servicio completado') || !html.includes('result.wallet_balance')) throw new Error('Falta el saldo y el descuento por servicio en la app.');
+console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y billetera con Bs 1 por servicio.');
