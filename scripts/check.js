@@ -12,4 +12,7 @@ if (server.includes('commission_amount=ROUND(($1 * 10 / 100)')) throw new Error(
 const requiredUi = ['Taxi Auto','Taxi Moto','Delivery','driverMap','customerLiveMap','router.project-osrm.org/route/v1/driving','customerTrailLine','Total a pagar al conductor','finalFare','function complete()','startGPS()'];
 for (const item of requiredUi) if (!html.includes(item)) throw new Error('Interfaz: falta ' + item);
 if (!html.includes("localStorage.setItem('central-active-order'")) throw new Error('No se guarda el seguimiento del pasajero.');
-console.log('OK: sintaxis, mapa de pasajero, ruta vial, GPS en vivo, cobro final y cero comisión por viaje.');
+const requiredBilling = ['CREATE TABLE IF NOT EXISTS drivers','CREATE TABLE IF NOT EXISTS driver_payments','async function requireDriver','Tu semana de uso venció','app.post(\'/api/admin/drivers\'','app.post(\'/api/admin/drivers/:id/renew\'','amount !== 20','INTERVAL \'7 days\'','app.get(\'/api/driver/access\''];
+for (const item of requiredBilling) if (!server.includes(item)) throw new Error('Cobro semanal: falta ' + item);
+if (!html.includes('Administración privada') || !html.includes('Registrar pago Bs 20')) throw new Error('Falta el panel de control de conductores.');
+console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y control semanal Bs 20.');
