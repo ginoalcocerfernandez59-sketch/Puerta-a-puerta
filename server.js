@@ -219,7 +219,7 @@ app.patch('/api/orders/:id/start-trip', requireDriver, async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE orders SET status='Viaje en curso'
-       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó')
+       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
        RETURNING id,status,driver`,
       [req.params.id, driverName]
     );
