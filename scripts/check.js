@@ -42,13 +42,13 @@ new vm.Script(fs.readFileSync('sw.js', 'utf8'), { filename: 'sw.js' });
 if (!html.includes("serviceWorker.register('/sw.js')") || !html.includes('rel="manifest"')) {
   throw new Error('La interfaz no registra el service worker o el manifiesto PWA.');
 }
-if (server.includes("new Set(['Taxi Auto'") || server.includes("new Set(['Taxi Moto'")) throw new Error('El servidor aún permite servicios de taxi.');
+if (!server.includes("const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);")) throw new Error('Central Riberalta debe aceptar Taxi Auto, Taxi Moto y Delivery.');
 if (!html.includes('data-tab="cliente"') || !html.includes('data-tab="conductor">Repartidor')) throw new Error('Faltan los paneles Cliente y Repartidor.');
 if (!html.includes("+'&service=Delivery'")) throw new Error('El panel Repartidor no filtra solo pedidos Delivery.');
 if (html.includes('data-service="Taxi Auto"') || html.includes('data-service="Taxi Moto"')) throw new Error('La interfaz aún muestra opciones de taxi.');
 if (!html.includes("const p={service:'Delivery'")) throw new Error('El cliente no fuerza solicitudes de Delivery.');
 if (!html.includes("const API_BASE='https://puerta-a-puerta-nsev.onrender.com'")) throw new Error('La interfaz no apunta al servidor de Delivery.');
 if (!server.includes("https://ccindex-html.onrender.com") || !server.includes('Access-Control-Allow-Origin')) throw new Error('Falta CORS para la página Cliente/Repartidor.');
-if (!server.includes("const services = new Set(['Delivery']);")) throw new Error('El servidor no está limitado a Delivery.');
+if (!server.includes("const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);")) throw new Error('El servidor no acepta todos los servicios de Central Riberalta.');
 if (!server.includes('DROP CONSTRAINT IF EXISTS orders_service_check') || !server.includes("CHECK (service IN ('Taxi Auto','Taxi Moto','Delivery'))")) throw new Error('Falta la migración compatible de la restricción de servicios.');
-console.log('OK: sintaxis servidor/navegador; Cliente/Repartidor; solo Delivery; validaciones y PWA.');
+const central = fs.readFileSync('central-riberalta/index.html', 'utf8');\nconst centralScripts = [...central.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];\ncentralScripts.forEach((match, index) => { if (match[1].trim()) new vm.Script(match[1], { filename: 'central-riberalta:inline-script-' + (index + 1) + '.js' }); });\nfor (const required of ['Taxi Auto', 'Taxi Moto', 'Delivery', 'central-riberalta.onrender.com', 'puerta-a-puerta-nsev.onrender.com', '/orders/', 'driverMap']) if (!central.includes(required)) throw new Error('Central Riberalta: falta ' + required);\nconsole.log('OK: sintaxis servidor, ambas interfaces, servicios Taxi/Delivery, mapa y API compartida.');
