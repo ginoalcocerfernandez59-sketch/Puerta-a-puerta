@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central Riberalta · Recargas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f5;color:#17352b;font:16px system-ui,Arial,sans-serif}main{max-width:680px;margin:24px auto;padding:16px}.card{background:#fff;border:1px solid #dce8e1;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 4px 18px #17352b0a}h1{font-size:23px;margin:0 0 6px}.muted{color:#60756b;font-size:14px}label{display:block;font-size:14px;margin:12px 0 5px}input{width:100%;padding:13px;border:1px solid #bdcec4;border-radius:10px;font-size:16px}button{border:0;border-radius:10px;background:#08734e;color:#fff;padding:12px 16px;font-size:15px;font-weight:650;margin-top:12px}button.secondary{background:#e8f1ec;color:#174c38}.driver{border-top:1px solid #e4ece7;padding:14px 0}.driver strong{display:block}.driver small{color:#60756b}.driver input{margin-top:8px}.status{padding:12px;background:#edf5f0;border-radius:10px;margin-top:12px;white-space:pre-wrap}.hidden{display:none}
+</style>
+</head>
+<body><main>
+<div class="card"><h1>Central Riberalta · Recargas</h1><div class="muted">Panel privado. No aparece en la pantalla principal de pasajeros ni conductores.</div>
+<label>Clave privada de administración</label><input id="key" type="password" autocomplete="current-password" placeholder="Ingresa tu clave privada">
+<button onclick="load()">Ingresar y ver conductores</button><div id="status" class="status">Ingresa tu clave para continuar.</div></div>
+<section id="create" class="card hidden"><b>Registrar nuevo conductor</b><label>Nombre del conductor</label><input id="newName" placeholder="Nombre y apellido"><button onclick="createDriver()">Crear código de conductor</button><div id="newCode" class="status hidden"></div></section>
+<section id="list" class="card hidden"><b>Conductores y saldos</b><div class="muted">Al confirmar una recarga, 10% corresponde a la central y 90% se acredita al conductor.</div><div id="drivers"></div></section>
+</main>
+<script>
+const API='https://puerta-a-puerta-nsev.onrender.com/api';
+const $=id=>document.getElementById(id);
+function headers(){return {'Content-Type':'application/json','x-admin-key':$('key').value.trim()}}
+async function api(path,opts={}){const r=await fetch(API+path,opts);let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'Error de conexión');return d}
+function say(t){$('status').textContent=t}
+async function load(){if(!$('key').value.trim())return say('Ingresa la clave privada.');try{await refresh();$('create').classList.remove('hidden');$('list').classList.remove('hidden');say('Acceso autorizado.')}catch(e){say(e.message)}}
+async function refresh(){const rows=await api('/admin/drivers',{headers:headers()});$('drivers').replaceChildren();if(!rows.length){$('drivers').textContent='Todavía no hay conductores registrados.';return}rows.forEach(d=>{const el=document.createElement('div');el.className='driver';const name=document.createElement('strong');name.textContent=d.name;const bal=document.createElement('small');bal.textContent='Saldo actual: Bs '+Number(d.wallet_balance||0).toFixed(2)+(d.active?' · Activo':' · Desactivado');const amount=document.createElement('input');amount.type='number';amount.min='1';amount.step='0.01';amount.placeholder='Monto recibido (Bs)';const btn=document.createElement('button');btn.textContent='Confirmar recarga';btn.onclick=async()=>{const n=Number(amount.value);if(!Number.isFinite(n)||n<1||Math.round(n*100)!==n*100){say('Escribe un monto válido.');return}if(!confirm('¿Confirmas que recibiste Bs '+n.toFixed(2)+' de '+d.name+'?'))return;try{const result=await api('/admin/drivers/'+d.id+'/recharge',{method:'POST',headers:headers(),body:JSON.stringify({amount:n})});say('Recarga registrada para '+result.name+'.\nTotal recibido: Bs '+Number(result.recharge).toFixed(2)+'\nCentral (10%): Bs '+Number(result.central_share).toFixed(2)+'\nSaldo acreditado (90%): Bs '+Number(result.driver_credit).toFixed(2)+'\nNuevo saldo: Bs '+Number(result.wallet_balance).toFixed(2));amount.value='';await refresh()}catch(e){say(e.message)}};el.append(name,bal,amount,btn);$('drivers').append(el)})}
+async function createDriver(){const name=$('newName').value.trim();if(!name)return say('Escribe el nombre del conductor.');try{const d=await api('/admin/drivers',{method:'POST',headers:headers(),body:JSON.stringify({name})});$('newCode').classList.remove('hidden');$('newCode').textContent='Código de '+d.name+': '+d.code+'\nGuárdalo y entrégalo en privado al conductor. No volverá a mostrarse.';$('newName').value='';await refresh();say('Conductor creado. Para activar su acceso, registra su primera recarga.')}catch(e){say(e.message)}}
+</script></body></html>
