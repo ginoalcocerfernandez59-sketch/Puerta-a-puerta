@@ -436,6 +436,24 @@ app.post('/api/admin/drivers', requireOwner, async (req, res) => {
 
 app.post('/api/admin/drivers/:id/renew', requireOwner, (_req,res) => res.status(410).json({error:'El cobro semanal fue reemplazado por recargas.'}));
 
+app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => {
+  const amount = Number(req.body?.amount);
+  if (!/^\\d+$/.test(req.params.id) || !Number.isFinite(amount) || amount < 1 || amount > 1000000 || Math.round(amount*100)!==amount*100) return res.status(400).json({error:'Indica una recarga válida en bolivianos.'});
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const driver = await client.query('SELECT id,name,wallet_balance FROM drivers WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);
+    if (!driver.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'Conductor no encontrado o desactivado.'}); }
+    const central = Math.round(amount*10)/100;
+    const credit = Math.round(amount*90)/100;
+    const updated = await client.query('UPDATE drivers SET wallet_balance=wallet_balance+$1,updated_at=NOW() WHERE id=$2 RETURNING wallet_balance',[credit,req.params.id]);
+    await client.query(`INSERT INTO wallet_transactions(driver_id,type,gross_amount,central_amount,balance_change) VALUES($1,'recarga',$2,$3,$4)`,[req.params.id,amount,central,credit]);
+    await client.query('COMMIT');
+    res.json({name:driver.rows[0].name,recharge:amount,central_share:central,driver_credit:credit,wallet_balance:updated.rows[0].wallet_balance});
+  } catch(err) { await client.query('ROLLBACK'); console.error(err); res.status(503).json({error:'No se pudo registrar la recarga.'}); }
+  finally { client.release(); }
+});
+
 app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
   try {
