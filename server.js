@@ -87,9 +87,8 @@ function requireAdmin(req, res, next) {
 }
 
 function requireDriver(req, res, next) {
-  if (!(req.get('x-driver-name') || '').trim()) {
-    return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
-  }
+  if (!(req.get('x-driver-name') || '').trim()) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
+  if (!driverKey || req.get('x-driver-key') !== driverKey) return res.status(401).json({ error: 'Código de conductor incorrecto.' });
   next();
 }
 
@@ -137,6 +136,7 @@ app.post('/api/orders', async (req, res) => {
 app.get('/api/orders', async (req, res) => {
   try {
     const isDriver = Boolean((req.get('x-driver-name') || '').trim());
+    if (isDriver && (!driverKey || req.get('x-driver-key') !== driverKey)) return res.status(401).json({ error: 'Código de conductor incorrecto.' });
     if (isDriver) {
       const { service, status, city } = req.query;
       if (service && !services.has(service)) {
