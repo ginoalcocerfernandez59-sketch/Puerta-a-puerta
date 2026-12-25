@@ -1,5 +1,6 @@
 const express = require('express');
 const { Pool } = require('pg');
+const crypto = require('node:crypto');
 
 const app = express();
 const allowedOrigins = new Set(['https://ccindex-html.onrender.com', 'https://central-riberalta.onrender.com']);
@@ -26,6 +27,7 @@ const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
 const cities = new Set(['Riberalta', 'Guayaramerín']);
 const adminKey = process.env.ADMIN_KEY;
 const driverKey = process.env.DRIVER_KEY;
+const ownerPanelKey = process.env.OWNER_PANEL_KEY || adminKey;
 
 async function initDb() {
   if (!process.env.DATABASE_URL) {
@@ -59,6 +61,28 @@ async function initDb() {
   await pool.query(`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_service_check`);
   await pool.query(`ALTER TABLE orders ADD CONSTRAINT orders_service_check CHECK (service IN ('Taxi Auto','Taxi Moto','Delivery'))`);
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS drivers (
+      id BIGSERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      code_hash TEXT NOT NULL UNIQUE,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      paid_until TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS driver_payments (
+      id BIGSERIAL PRIMARY KEY,
+      driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+      amount NUMERIC(8,2) NOT NULL CHECK (amount = 20),
+      weeks INTEGER NOT NULL DEFAULT 1 CHECK (weeks = 1),
+      paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      paid_until TIMESTAMPTZ NOT NULL
+    )
+  `);
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS order_messages (
       id BIGSERIAL PRIMARY KEY,
       order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -88,9 +112,26 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-function requireDriver(req, res, next) {
-  if (!(req.get('x-driver-name') || '').trim()) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
-  if (!driverKey || req.get('x-driver-key') !== driverKey) return res.status(401).json({ error: 'Código de conductor incorrecto.' });
+async function findDriverAccount(name, code) {
+  if (!name || !code) return null;
+  const codeHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
+  const result = await pool.query(`SELECT id,name,active,paid_until,(paid_until > NOW()) AS paid FROM drivers WHERE LOWER(name)=LOWER($1) AND code_hash=$2 LIMIT 1`, [String(name).trim(), codeHash]);
+  return result.rows[0] || null;
+}
+async function requireDriver(req, res, next) {
+  const name = (req.get('x-driver-name') || '').trim();
+  const code = (req.get('x-driver-key') || '').trim();
+  if (!name || !code) return res.status(400).json({ error: 'Ingresa tu nombre y tu código personal.' });
+  try {
+    const account = await findDriverAccount(name, code);
+    if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
+    if (!account.paid) return res.status(403).json({ error: 'Tu semana de uso venció. Renueva por Bs 20 para volver a recibir solicitudes.' });
+    req.driverAccount = account;
+    next();
+  } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo verificar tu acceso.' }); }
+}
+function requireOwner(req, res, next) {
+  if (!ownerPanelKey || req.get('x-admin-key') !== ownerPanelKey) return res.status(401).json({ error: 'Clave privada de administración incorrecta.' });
   next();
 }
 
