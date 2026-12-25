@@ -12,7 +12,7 @@ if (server.includes('commission_amount=ROUND(($1 * 10 / 100)')) throw new Error(
 const requiredUi = ['Taxi Auto','Taxi Moto','Delivery','driverMap','customerLiveMap','router.project-osrm.org/route/v1/driving','customerTrailLine','Total a pagar al conductor','finalFare','function complete()','startGPS()'];
 for (const item of requiredUi) if (!html.includes(item)) throw new Error('Interfaz: falta ' + item);
 if (!html.includes("localStorage.setItem('central-active-order'")) throw new Error('No se guarda el seguimiento del pasajero.');
-const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:1','wallet_balance=wallet_balance-1','type, gross_amount'];
+const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:1','wallet_balance=wallet_balance-1','type,gross_amount'];
 for (const item of requiredWallet) if (!server.includes(item)) throw new Error('Billetera de conductores: falta ' + item);
 if (!html.includes('id="wallet"') || !html.includes('Bs 1 por servicio completado') || !html.includes('result.wallet_balance')) throw new Error('Falta el saldo y el descuento por servicio en la app.');
 console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y billetera con Bs 1 por servicio.');
