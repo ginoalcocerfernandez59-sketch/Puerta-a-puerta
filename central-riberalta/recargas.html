@@ -13,6 +13,7 @@
 <button onclick="load()">Ingresar y ver conductores</button><div id="status" class="status">Ingresa tu clave para continuar.</div></div>
 <section id="create" class="card hidden"><b>Registrar nuevo conductor</b><label>Nombre del conductor</label><input id="newName" placeholder="Nombre y apellido"><button onclick="createDriver()">Crear código de conductor</button><div id="newCode" class="status hidden"></div></section>
 <section id="list" class="card hidden"><b>Conductores y saldos</b><div class="muted">Al confirmar una recarga, 10% corresponde a la central y 90% se acredita al conductor.</div><div id="drivers"></div></section>
+<section id="pending" class="card hidden"><b>Comprobantes pendientes de verificación</b><div class="muted">Verifica el nombre, código del conductor, monto y fotografía antes de aprobar.</div><div id="requests"></div></section>
 </main>
 <script>
 const API='https://puerta-a-puerta-nsev.onrender.com/api';
@@ -20,7 +21,27 @@ const $=id=>document.getElementById(id);
 function headers(){return {'Content-Type':'application/json','x-admin-key':$('key').value.trim()}}
 async function api(path,opts={}){const r=await fetch(API+path,opts);let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'Error de conexión');return d}
 function say(t){$('status').textContent=t}
-async function load(){if(!$('key').value.trim())return say('Ingresa la clave privada.');try{await refresh();$('create').classList.remove('hidden');$('list').classList.remove('hidden');say('Acceso autorizado.')}catch(e){say(e.message)}}
+async function load(){if(!$('key').value.trim())return say('Ingresa la clave privada.');try{await refresh();await refreshRequests();$('create').classList.remove('hidden');$('list').classList.remove('hidden');$('pending').classList.remove('hidden');say('Acceso autorizado.')}catch(e){say(e.message)}}
 async function refresh(){const rows=await api('/admin/drivers',{headers:headers()});$('drivers').replaceChildren();if(!rows.length){$('drivers').textContent='Todavía no hay conductores registrados.';return}rows.forEach(d=>{const el=document.createElement('div');el.className='driver';const name=document.createElement('strong');name.textContent=d.name;const bal=document.createElement('small');bal.textContent='Saldo actual: Bs '+Number(d.wallet_balance||0).toFixed(2)+(d.active?' · Activo':' · Desactivado');const amount=document.createElement('input');amount.type='number';amount.min='1';amount.step='0.01';amount.placeholder='Monto recibido (Bs)';const btn=document.createElement('button');btn.textContent='Confirmar recarga';btn.onclick=async()=>{const n=Number(amount.value);if(!Number.isFinite(n)||n<1||Math.round(n*100)!==n*100){say('Escribe un monto válido.');return}if(!confirm('¿Confirmas que recibiste Bs '+n.toFixed(2)+' de '+d.name+'?'))return;try{const result=await api('/admin/drivers/'+d.id+'/recharge',{method:'POST',headers:headers(),body:JSON.stringify({amount:n})});say('Recarga registrada para '+result.name+'.\nTotal recibido: Bs '+Number(result.recharge).toFixed(2)+'\nCentral (10%): Bs '+Number(result.central_share).toFixed(2)+'\nSaldo acreditado (90%): Bs '+Number(result.driver_credit).toFixed(2)+'\nNuevo saldo: Bs '+Number(result.wallet_balance).toFixed(2));amount.value='';await refresh()}catch(e){say(e.message)}};el.append(name,bal,amount,btn);$('drivers').append(el)})}
+async function refreshRequests(){
+ const rows=await api('/admin/recharge-requests?status=Pendiente',{headers:headers()});
+ $('requests').replaceChildren();
+ if(!rows.length){$('requests').textContent='No hay comprobantes pendientes.';return}
+ rows.forEach(r=>{
+  const el=document.createElement('div');el.className='driver';
+  const title=document.createElement('strong');title.textContent=r.driver_name+' · Código/ID conductor: '+r.driver_id;
+  const info=document.createElement('div');info.className='muted';info.textContent='Solicitud #'+r.id+' · Monto: Bs '+Number(r.amount).toFixed(2)+' · Recibido: '+new Date(r.created_at).toLocaleString();
+  const img=document.createElement('img');img.src=r.receipt_data;img.alt='Comprobante de pago de '+r.driver_name;img.style='display:block;width:100%;max-width:420px;max-height:560px;object-fit:contain;background:#f4f7f5;border-radius:10px;margin:10px 0';
+  const approve=document.createElement('button');approve.textContent='APROBAR RECARGA';approve.onclick=async()=>{
+   if(!confirm('¿Verificaste el pago y confirmas Bs '+Number(r.amount).toFixed(2)+' de '+r.driver_name+'? Se acreditará el 90%.'))return;
+   try{const x=await api('/admin/recharge-requests/'+r.id+'/approve',{method:'POST',headers:headers()});say('Recarga aprobada para '+x.driver_name+'.\nTotal: Bs '+Number(x.recharge).toFixed(2)+' · Central 10%: Bs '+Number(x.central_share).toFixed(2)+' · Acreditado 90%: Bs '+Number(x.driver_credit).toFixed(2)+' · Nuevo saldo: Bs '+Number(x.wallet_balance).toFixed(2));await refresh();await refreshRequests()}catch(e){say(e.message)}
+  };
+  const reject=document.createElement('button');reject.className='secondary';reject.textContent='RECHAZAR';reject.onclick=async()=>{
+   if(!confirm('¿Rechazar el comprobante de '+r.driver_name+'? No se acreditará saldo.'))return;
+   try{await api('/admin/recharge-requests/'+r.id+'/reject',{method:'POST',headers:headers()});say('Comprobante rechazado. No se acreditó saldo.');await refreshRequests()}catch(e){say(e.message)}
+  };
+  el.append(title,info,img,approve,reject);$('requests').append(el);
+ });
+}
 async function createDriver(){const name=$('newName').value.trim();if(!name)return say('Escribe el nombre del conductor.');try{const d=await api('/admin/drivers',{method:'POST',headers:headers(),body:JSON.stringify({name})});$('newCode').classList.remove('hidden');$('newCode').textContent='Código de '+d.name+': '+d.code+'\nGuárdalo y entrégalo en privado al conductor. No volverá a mostrarse.';$('newName').value='';await refresh();say('Conductor creado. Para activar su acceso, registra su primera recarga.')}catch(e){say(e.message)}}
 </script></body></html>
