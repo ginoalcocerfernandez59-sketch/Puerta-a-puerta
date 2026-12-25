@@ -124,6 +124,10 @@ async function requireDriver(req, res, next) {
   if (!name || !code) return res.status(400).json({ error: 'Ingresa tu nombre y tu código personal.' });
   try {
     const account = await findDriverAccount(name, code);
+    if (!account && driverKey && code === driverKey) {
+      req.driverAccount = { name, active: true, paid: true, legacy: true };
+      return next();
+    }
     if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
     if (!account.paid) return res.status(403).json({ error: 'Tu semana de uso venció. Renueva por Bs 20 para volver a recibir solicitudes.' });
     req.driverAccount = account;
@@ -180,9 +184,11 @@ app.get('/api/orders', async (req, res) => {
   try {
     const isDriver = Boolean((req.get('x-driver-name') || '').trim());
     if (isDriver) {
-      const account = await findDriverAccount(req.get('x-driver-name'), req.get('x-driver-key'));
-      if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido.' });
-      if (!account.paid) return res.status(403).json({ error: 'Semana vencida. Renueva por Bs 20 para continuar.' });
+      const code = (req.get('x-driver-key') || '').trim();
+      const account = await findDriverAccount(req.get('x-driver-name'), code);
+      const legacy = !account && driverKey && code === driverKey;
+      if (!legacy && (!account || !account.active)) return res.status(401).json({ error: 'Código de conductor no válido.' });
+      if (!legacy && !account.paid) return res.status(403).json({ error: 'Semana vencida. Renueva por Bs 20 para continuar.' });
     }
     if (isDriver) {
       const { service, status, city } = req.query;
@@ -228,8 +234,9 @@ function validOrderId(id) { return /^\d+$/.test(id); }
 
 async function authorizeOrderParty(req, res) {
   const driverName = (req.get('x-driver-name') || '').trim();
-  const driverAccount = await findDriverAccount(driverName, req.get('x-driver-key'));
-  const isDriver = Boolean(driverAccount && driverAccount.active && driverAccount.paid);
+  const driverCode = (req.get('x-driver-key') || '').trim();
+  const driverAccount = await findDriverAccount(driverName, driverCode);
+  const isDriver = Boolean((driverAccount && driverAccount.active && driverAccount.paid) || (driverName && driverKey && driverCode === driverKey));
   const phone = (req.get('x-customer-phone') || '').trim();
   if (isDriver && driverName) {
     const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND driver=$2', [req.params.id, driverName]);
