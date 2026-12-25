@@ -51,7 +51,9 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0; ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0; UPDATE orders SET commission_rate=0, commission_amount=0; ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
+  await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
   // La API solo acepta Delivery; se conserva el CHECK ampliado para no romper registros históricos.
   await pool.query(`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_service_check`);
@@ -166,7 +168,7 @@ app.get('/api/orders', async (req, res) => {
     const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
     if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
     const result = await pool.query(
-      'SELECT id,service,city,status,driver,fare,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      'SELECT id,service,city,status,driver,pickup,destination,fare,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
       [phone]
     );
     res.json(result.rows);
@@ -311,7 +313,7 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
 
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const fare = Number(req.body?.fare);
-  const rate = 10; // Comisión fija de la plataforma: 10%.
+  const rate = 0; // No se cobra comisión por viaje; el conductor conserva el 100%.
   const paymentStatus = req.body?.payment_status;
   if (!/^\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
       !['Pendiente', 'Pagado'].includes(paymentStatus)) {
