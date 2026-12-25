@@ -2,7 +2,7 @@ const express = require('express');
 const { Pool } = require('pg');
 
 const app = express();
-const allowedOrigins = new Set(['https://ccindex-html.onrender.com']);
+const allowedOrigins = new Set(['https://ccindex-html.onrender.com', 'https://central-riberalta.onrender.com']);
 app.use((req, res, next) => {
   const origin = req.get('origin');
   if (origin && allowedOrigins.has(origin)) {
@@ -22,7 +22,7 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
-const services = new Set(['Delivery']);
+const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
 const cities = new Set(['Riberalta', 'Guayaramerín']);
 const adminKey = process.env.ADMIN_KEY;
 const driverKey = process.env.DRIVER_KEY;
