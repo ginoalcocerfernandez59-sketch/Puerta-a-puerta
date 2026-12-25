@@ -22,7 +22,17 @@ function headers(){return {'Content-Type':'application/json','x-admin-key':$('ke
 async function api(path,opts={}){const r=await fetch(API+path,opts);let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'Error de conexión');return d}
 function say(t){$('status').textContent=t}
 async function load(){if(!$('key').value.trim())return say('Ingresa la clave privada.');try{await refresh();await refreshRequests();$('create').classList.remove('hidden');$('list').classList.remove('hidden');$('pending').classList.remove('hidden');say('Acceso autorizado.')}catch(e){say(e.message)}}
-async function refresh(){const rows=await api('/admin/drivers',{headers:headers()});$('drivers').replaceChildren();if(!rows.length){$('drivers').textContent='Todavía no hay conductores registrados.';return}rows.forEach(d=>{const el=document.createElement('div');el.className='driver';const name=document.createElement('strong');name.textContent=d.name;const bal=document.createElement('small');bal.textContent='Saldo actual: Bs '+Number(d.wallet_balance||0).toFixed(2)+(d.active?' · Activo':' · Desactivado');const amount=document.createElement('input');amount.type='number';amount.min='1';amount.step='0.01';amount.placeholder='Monto recibido (Bs)';const btn=document.createElement('button');btn.textContent='Confirmar recarga';btn.onclick=async()=>{const n=Number(amount.value);if(!Number.isFinite(n)||n<1||Math.round(n*100)!==n*100){say('Escribe un monto válido.');return}if(!confirm('¿Confirmas que recibiste Bs '+n.toFixed(2)+' de '+d.name+'?'))return;try{const result=await api('/admin/drivers/'+d.id+'/recharge',{method:'POST',headers:headers(),body:JSON.stringify({amount:n})});say('Recarga registrada para '+result.name+'.\nTotal recibido: Bs '+Number(result.recharge).toFixed(2)+'\nCentral (10%): Bs '+Number(result.central_share).toFixed(2)+'\nSaldo acreditado (90%): Bs '+Number(result.driver_credit).toFixed(2)+'\nNuevo saldo: Bs '+Number(result.wallet_balance).toFixed(2));amount.value='';await refresh()}catch(e){say(e.message)}};el.append(name,bal,amount,btn);$('drivers').append(el)})}
+async function refresh(){
+ const rows=await api('/admin/drivers',{headers:headers()});
+ $('drivers').replaceChildren();
+ if(!rows.length){$('drivers').textContent='Todavía no hay conductores registrados.';return}
+ rows.forEach(d=>{
+  const el=document.createElement('div');el.className='driver';
+  const name=document.createElement('strong');name.textContent=d.name+' · ID '+d.id;
+  const bal=document.createElement('small');bal.textContent='Saldo actual: Bs '+Number(d.wallet_balance||0).toFixed(2)+(d.active?' · Activo':' · Desactivado');
+  el.append(name,bal);$('drivers').append(el);
+ });
+}
 async function refreshRequests(){
  const rows=await api('/admin/recharge-requests?status=Pendiente',{headers:headers()});
  $('requests').replaceChildren();
