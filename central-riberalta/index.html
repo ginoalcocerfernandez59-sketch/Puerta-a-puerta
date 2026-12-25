@@ -10,7 +10,7 @@
 <body>
 <header><img class="brand" src="./logo.svg" alt="Central Riberalta Taxi y Delivery"><div><b>CENTRAL RIBERALTA</b><div>Taxi y Delivery · Riberalta, Beni</div></div></header>
 <main>
-<div class="tabs"><button id="tc" class="active" onclick="screen('c')">Cliente / Pasajero</button><button id="td" onclick="screen('d')">Conductor / Repartidor</button><button id="ta" onclick="screen('a')">Administración</button></div>
+<div class="tabs"><button id="tc" class="active" onclick="screen('c')">Cliente / Pasajero</button><button id="td" onclick="screen('d')">Conductor / Repartidor</button></div>
 <section id="c" class="card">
 <b>Solicitar servicio</b><p class="hint">Selecciona el servicio y marca en el mapa el punto de recogida y el destino. Puedes mover los marcadores.</p>
 <label class="small">Tipo de servicio</label><select id="service" class="field"><option value="Taxi Auto">🚕 Taxi Auto</option><option value="Taxi Moto">🏍️ Taxi Moto</option><option value="Delivery">📦 Delivery</option></select>
@@ -38,7 +38,7 @@
 <label class="small" for="finalFare">Monto a cobrar al pasajero (Bs)</label><input id="finalFare" class="field" type="number" min="0" max="100000" step="0.5" inputmode="decimal" placeholder="Ej.: 15">
 <button class="primary" style="width:100%" onclick="complete()">Finalizar servicio y enviar cobro</button>
 </section>
-<section id="a" class="card hidden"><b>Administración privada</b><p class="hint">Control de conductores y pago semanal. Cada conductor tiene un código personal. Registra la renovación cuando recibas Bs 20.</p><label class="small">Clave privada de administración</label><input id="adminKey" class="field" type="password" autocomplete="off" placeholder="Clave privada"><button class="primary" onclick="loadAdminDrivers()">Abrir administración</button><div class="status small">Crear conductor</div><input id="newDriverName" class="field" placeholder="Nombre del conductor"><button class="primary" onclick="createDriver()">Crear código personal</button><div id="newDriverResult" class="status hidden"></div><div id="adminStatus" class="status">Panel cerrado.</div><div id="adminDrivers"></div></section>
+
 <div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -50,7 +50,7 @@ const map=L.map('map').setView(CENTER,14),driverMap=L.map('driverMap').setView(C
 [map,driverMap].forEach(m=>L.tileLayer(TILES,{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m));
 const $=id=>document.getElementById(id);
 function message(id,t){$(id).textContent=t}
-function screen(s){if(s==='d')alertTone('status');$('c').classList.toggle('hidden',s!=='c');$('d').classList.toggle('hidden',s!=='d');$('a').classList.toggle('hidden',s!=='a');$('tc').classList.toggle('active',s==='c');$('td').classList.toggle('active',s==='d');$('ta').classList.toggle('active',s==='a');if(s!=='a')setTimeout(()=> (s==='c'?map:driverMap).invalidateSize(),180);if(s==='d')loadOrders()}
+function screen(s){if(s==='d')alertTone('status');$('c').classList.toggle('hidden',s!=='c');$('d').classList.toggle('hidden',s!=='d');$('tc').classList.toggle('active',s==='c');$('td').classList.toggle('active',s==='d');setTimeout(()=> (s==='c'?map:driverMap).invalidateSize(),180);if(s==='d')loadOrders()}
 function showPoints(){message('points','Origen: '+(origin?origin.lat.toFixed(5)+', '+origin.lng.toFixed(5):'sin marcar')+' · Destino: '+(destination?destination.lat.toFixed(5)+', '+destination.lng.toFixed(5):'sin marcar'));if(customerLine)map.removeLayer(customerLine);if(origin&&destination)customerLine=L.polyline([origin,destination],{color:'#08734e',weight:5}).addTo(map)}
 function place(which,p){if(which==='origin'){origin=p;if(originMarker)map.removeLayer(originMarker);originMarker=L.marker(p,{draggable:true}).addTo(map).bindPopup('Punto de recogida');originMarker.on('dragend',e=>{origin=e.target.getLatLng();showPoints()})}else{destination=p;if(destMarker)map.removeLayer(destMarker);destMarker=L.marker(p,{draggable:true}).addTo(map).bindPopup('Destino');destMarker.on('dragend',e=>{destination=e.target.getLatLng();showPoints()})}showPoints()}
 map.on('click',e=>{if(!origin)place('origin',e.latlng);else if(!destination)place('destination',e.latlng);else{place('origin',e.latlng);destination=null;if(destMarker){map.removeLayer(destMarker);destMarker=null}showPoints()}});
