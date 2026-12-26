@@ -10,7 +10,7 @@
   "theme_color": "#08734e",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "./logo.svg?v=central-logo-20261226",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
