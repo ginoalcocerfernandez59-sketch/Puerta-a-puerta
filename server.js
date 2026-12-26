@@ -57,7 +57,7 @@ async function initDb() {
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS driver_rating INTEGER, ADD COLUMN IF NOT EXISTS driver_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS driver_rated_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS driver_rating INTEGER, ADD COLUMN IF NOT EXISTS driver_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS driver_rated_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -382,6 +382,23 @@ app.patch('/api/orders/:id/arrival', requireDriver, async (req, res) => {
   }
 });
 
+app.patch('/api/orders/:id/arrival-response', async (req,res) => {
+  const phone=typeof req.body?.phone==='string'?req.body.phone.trim():'';
+  const response=String(req.body?.response||'');
+  if(!validOrderId(req.params.id)||!phone||!['Ya salgo','Estoy arriba'].includes(response))
+    return res.status(400).json({error:'Respuesta de recogida no válida.'});
+  try{
+    const result=await pool.query(
+      `UPDATE orders SET passenger_arrival_response=$1,passenger_arrival_response_at=NOW()
+       WHERE id=$2 AND phone=$3 AND status='Conductor llegó'
+       RETURNING id,status,passenger_arrival_response,passenger_arrival_response_at`,
+      [response,req.params.id,phone]
+    );
+    if(!result.rowCount)return res.status(409).json({error:'Este aviso ya no está activo. Comprueba el estado del viaje.'});
+    res.json(result.rows[0]);
+  }catch(err){console.error('Respuesta de llegada del pasajero:',err);res.status(503).json({error:'No se pudo enviar tu respuesta al conductor.'});}
+});
+
 app.patch('/api/orders/:id/start-trip', requireDriver, async (req, res) => {
   const driverName = (req.get('x-driver-name') || '').trim();
   if (!validOrderId(req.params.id) || !driverName) return res.status(400).json({ error: 'Datos del conductor no válidos.' });
@@ -485,9 +502,9 @@ app.post('/api/orders/:id/rating', async (req,res) => {
     await client.query('BEGIN');
     const order=await client.query("UPDATE orders SET passenger_rating=$1,passenger_rating_comment=$2,passenger_rated_at=NOW() WHERE id=$3 AND phone=$4 AND status='Completado' AND passenger_rating IS NULL RETURNING id,driver,passenger_rating,passenger_rating_comment,passenger_rated_at",[rating,comment,req.params.id,phone]);
     if(!order.rowCount){
+      const existing=await pool.query("SELECT id,driver,passenger_rating,passenger_rating_comment,passenger_rated_at FROM orders WHERE id=$1 AND phone=$2 AND status='Completado'",[req.params.id,phone]);
+      if(existing.rowCount&&existing.rows[0].passenger_rating!=null){await client.query('COMMIT');return res.json({...existing.rows[0],already_rated:true});}
       await client.query('ROLLBACK');
-      const existing=await pool.query("SELECT passenger_rating FROM orders WHERE id=$1 AND phone=$2 AND status='Completado'",[req.params.id,phone]);
-      if(existing.rowCount&&existing.rows[0].passenger_rating!=null)return res.status(409).json({error:'Este viaje ya fue valorado. ¡Gracias!'});
       return res.status(403).json({error:'No se pudo guardar la valoración de este viaje.'});
     }
     const scoreDelta=rating===5?3:rating===4?2:rating===3?0:rating===2?-2:-3;
