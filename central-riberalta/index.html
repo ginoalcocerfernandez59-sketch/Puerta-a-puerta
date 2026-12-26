@@ -97,7 +97,7 @@ function updateConfirmState(){const service=$('service').value;$('confirmOrder')
 function updateFareInput(){const taxi=$('service').value!=='Delivery';$('finalFare').readOnly=taxi;$('finalFare').placeholder=taxi?'Se calcula automáticamente con el GPS':'Ingresa el monto del servicio';message('finalFareHint',taxi?'La tarifa del taxi se calculará al finalizar según los kilómetros GPS reales.':'Para Delivery, ingresa el monto acordado.')}
 async function api(path,opts={}){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(API+path,{...opts,signal:controller.signal});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||'Error de conexión ('+r.status+')');return data}catch(e){if(e.name==='AbortError')throw new Error('El servidor tardó demasiado en responder. Comprueba tu conexión e inténtalo nuevamente.');throw e}finally{clearTimeout(timeout)}}
 async function apiWithRetry(path,opts={}){try{return await api(path,opts)}catch(e){if(!/tardó demasiado|Failed to fetch|NetworkError|conexión/i.test(e.message))throw e;await new Promise(resolve=>setTimeout(resolve,700));return await api(path,opts)}}
-async async function sendArrivalResponse(response){
+async function sendArrivalResponse(response){
  const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
  if(!id||!phone)return message('arrivalResponseStatus','No se encontró el viaje activo.');
  $('passengerLeaving').disabled=true;$('passengerBoarded').disabled=true;
@@ -134,7 +134,7 @@ function showRatingPanel(order){
  for(let n=1;n<=5;n++){const b=document.createElement('button');b.type='button';b.textContent='★';b.style.fontSize='30px';b.style.color=n<=selectedRating?'#e3a008':'#87958e';b.style.minWidth='48px';b.setAttribute('aria-label',n+' estrellas');b.onclick=()=>{selectedRating=n;showRatingPanel(order)};$('ratingStars').appendChild(b)}
  $('ratingStatus').textContent=selectedRating?'Seleccionaste '+selectedRating+' de 5 estrellas.':'Toca las estrellas para valorar.';
 }
-async async function passengerFinishTrip(){
+async function passengerFinishTrip(){
  if(customerFinalizeBusy)return;
  const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
  if(!id||!phone)return message('cs','No se encontró el viaje activo.');
@@ -156,7 +156,7 @@ async async function passengerFinishTrip(){
  }catch(e){message('customerTrack','No se pudo finalizar el viaje: '+e.message)}
  finally{customerFinalizeBusy=false;$('passengerFinishTrip').disabled=false}
 }
-async async function sendPassengerRating(){
+async function sendPassengerRating(){
  const phone=$('phone').value.trim();
  if(!ratingOrderId||!phone||selectedRating<1)return message('ratingStatus','Selecciona de 1 a 5 estrellas.');
  $('sendRating').disabled=true;
@@ -176,7 +176,7 @@ function showDriverRating(order){
  for(let n=1;n<=5;n++){const b=document.createElement('button');b.type='button';b.textContent='★';b.style.fontSize='30px';b.style.color=n<=driverSelectedRating?'#e3a008':'#87958e';b.style.minWidth='48px';b.setAttribute('aria-label',n+' estrellas');b.onclick=()=>{driverSelectedRating=n;showDriverRating({id:driverRatingOrderId})};$('driverRatingStars').appendChild(b)}
  $('driverRatingStatus').textContent='Selecciona de 1 a 5 estrellas.';
 }
-async async function sendDriverRating(){
+async function sendDriverRating(){
  if(!driverRatingOrderId||driverSelectedRating<1)return message('driverRatingStatus','Selecciona de 1 a 5 estrellas.');
  $('sendDriverRating').disabled=true;
  try{await apiWithRetry('/orders/'+driverRatingOrderId+'/driver-rating',{method:'POST',headers:driverHeaders(),body:JSON.stringify({rating:driverSelectedRating,comment:$('driverRatingComment').value})});$('driverRatingStatus').textContent='¡Gracias! Tu valoración del pasajero fue guardada.';$('sendDriverRating').classList.add('hidden');$('driverRatingComment').classList.add('hidden');}
@@ -317,8 +317,8 @@ function showDriverRoute(o){const a=parseCoord(o.pickup),b=parseCoord(o.destinat
 function navigateTo(which){if(!activeOrder)return message('ds','Primero acepta una solicitud para habilitar la navegación.');const target=parseCoord(which==='pickup'?activeOrder.pickup:activeOrder.destination);if(!target)return message('driverRoute','No se encontraron las coordenadas de '+(which==='pickup'?'recogida':'destino')+'.');const params=new URLSearchParams({api:'1',destination:target[0]+','+target[1],travelmode:'driving'});if(lastDriverPosition)params.set('origin',lastDriverPosition.lat+','+lastDriverPosition.lng);const url='https://www.google.com/maps/dir/?'+params.toString();window.open(url,'_blank','noopener');message('driverRoute',which==='pickup'?'Abriendo Google Maps hacia el punto de recogida.':'Abriendo Google Maps hacia el destino del pasajero.');}
 function startGPS(){if(!$('driverName').value.trim()||!$('driverKey').value.trim())return message('ds','Ingresa tu nombre y el código único antes de activar GPS.');if(!navigator.geolocation)return message('ds','GPS no disponible.');if(driverWatch!==null)return;driverWatch=navigator.geolocation.watchPosition(async p=>{gpsReady=true;const q=L.latLng(p.coords.latitude,p.coords.longitude);lastDriverPosition=q;driverMap.setView(q,16);if(driverMarker)driverMap.removeLayer(driverMarker);driverMarker=L.marker(q).addTo(driverMap).bindPopup('Tu ubicación GPS');message('ds','GPS activo · '+q.lat.toFixed(5)+', '+q.lng.toFixed(5));try{await api('/driver/presence',{method:'POST',headers:driverHeaders(),body:JSON.stringify({latitude:q.lat,longitude:q.lng,city:$('driverCity').value})})}catch(e){message('ds','GPS activo, pero no se pudo publicar tu conexión: '+e.message)}if(activeOrder){try{await api('/orders/'+activeOrder.id+'/location',{method:'POST',headers:driverHeaders(),body:JSON.stringify({latitude:q.lat,longitude:q.lng,accuracy:p.coords.accuracy})})}catch(e){message('ds','GPS local activo, pero no se pudo compartir: '+e.message)}}},e=>{gpsReady=false;if(driverWatch!==null)navigator.geolocation.clearWatch(driverWatch);driverWatch=null;message('ds','No se pudo activar GPS: '+e.message+'. Revisa los permisos y vuelve a intentarlo.')},{enableHighAccuracy:true,maximumAge:3000,timeout:20000})}
 function stopGPS(){if(driverWatch!==null)navigator.geolocation.clearWatch(driverWatch);driverWatch=null;gpsReady=false;message('ds','GPS detenido.')}
-async async function arrived(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');try{await api('/orders/'+activeOrder.id+'/arrival',{method:'PATCH',headers:driverHeaders()});message('ds','Llegada comunicada al pasajero.')}catch(e){message('ds',e.message)}}
-async async function startTrip(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');if(!gpsReady){message('ds','Aún no recibimos una ubicación GPS válida. Activa el GPS y espera a que aparezca tu ubicación en el mapa.');startGPS();return}try{const result=await api('/orders/'+activeOrder.id+'/start-trip',{method:'PATCH',headers:driverHeaders()});activeOrder.status=result.status;message('ds','¡Viaje iniciado! El pasajero ya puede ver tu ubicación en el mapa y el estado VIAJE EN CURSO.');}catch(e){message('ds',e.message)}}
+async function arrived(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');try{await api('/orders/'+activeOrder.id+'/arrival',{method:'PATCH',headers:driverHeaders()});message('ds','Llegada comunicada al pasajero.')}catch(e){message('ds',e.message)}}
+async function startTrip(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');if(!gpsReady){message('ds','Aún no recibimos una ubicación GPS válida. Activa el GPS y espera a que aparezca tu ubicación en el mapa.');startGPS();return}try{const result=await api('/orders/'+activeOrder.id+'/start-trip',{method:'PATCH',headers:driverHeaders()});activeOrder.status=result.status;message('ds','¡Viaje iniciado! El pasajero ya puede ver tu ubicación en el mapa y el estado VIAJE EN CURSO.');}catch(e){message('ds',e.message)}}
 async function complete(){
  if(driverFinalizeBusy)return;
  if(!activeOrder)return message('ds','No hay servicio activo.');
