@@ -262,7 +262,7 @@ app.post('/api/orders/:id/cancel-passenger', async (req, res) => {
   if (!validOrderId(req.params.id) || !phone) return res.status(400).json({ error: 'Número de pedido o teléfono no válido.' });
   try {
     const result = await pool.query(
-      "UPDATE orders SET status='Cancelado por pasajero' WHERE id=$1 AND regexp_replace(phone, '[^0-9]', '', 'g')=$2 AND status='Pendiente' RETURNING id,status",
+      "UPDATE orders SET status='Cancelado por pasajero', cancelled_at=NOW(), cancellation_reason='Cancelado por pasajero' WHERE id=$1 AND regexp_replace(phone, '[^0-9]', '', 'g')=$2 AND status='Pendiente' RETURNING id,status,cancelled_at",
       [req.params.id, phone]
     );
     if (!result.rowCount) return res.status(409).json({ error: 'Este pedido ya no está pendiente o los datos no coinciden. Si el conductor ya lo aceptó, comunícate con él.' });
@@ -311,7 +311,7 @@ app.get('/api/orders', async (req, res) => {
     add('phone = ?', phone);
     const result = await pool.query(
       'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE ' +
-      where.join(' AND ') + " AND (status <> 'Completado' OR COALESCE(completed_at, created_at) >= NOW() - INTERVAL '24 hours') AND (status <> 'Cancelado' OR COALESCE(cancelled_at, created_at) >= NOW() - INTERVAL '2 hours') ORDER BY created_at DESC LIMIT 50", values
+      where.join(' AND ') + " AND ((status = 'Completado' AND COALESCE(completed_at, created_at) >= NOW() - INTERVAL '24 hours') OR (status IN ('Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado') AND COALESCE(cancelled_at, created_at) >= NOW() - INTERVAL '2 hours') OR status NOT IN ('Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado')) ORDER BY created_at DESC LIMIT 50", values
     );
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudieron consultar los pedidos.' }); }
