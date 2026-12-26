@@ -213,7 +213,7 @@ app.post('/api/orders', async (req, res) => {
   try {
     const { service, city = 'Riberalta', customer, phone, pickup, destination, details = '', estimated_km, estimated_fare } = req.body || {};
     if (!services.has(service)) return res.status(400).json({ error: 'Selecciona un servicio válido.' });
-    if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona Riberalta o Guayaramerín.' });
+    if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona Riberalta, Guayaramerín o Trinidad.' });
     if (![customer, phone, pickup, destination].every(v => typeof v === 'string' && v.trim())) {
       return res.status(400).json({ error: 'Completa nombre, teléfono, recogida y destino.' });
     }
