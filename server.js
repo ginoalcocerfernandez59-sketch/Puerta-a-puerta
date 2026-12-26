@@ -54,6 +54,7 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -174,9 +175,28 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+app.post('/api/fare-quote', async (req,res) => {
+  const {service,pickup,destination}=req.body||{};
+  if(!['Taxi Auto','Taxi Moto'].includes(service)) return res.status(400).json({error:'La tarifa automática está disponible para Taxi Auto y Taxi Moto.'});
+  const parse=(v)=>{const m=String(v||'').match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$/);return m?[Number(m[1]),Number(m[2])]:null};
+  const a=parse(pickup),b=parse(destination);
+  if(!a||!b||Math.abs(a[0])>90||Math.abs(b[0])>90||Math.abs(a[1])>180||Math.abs(b[1])>180) return res.status(400).json({error:'Marca recogida y destino en el mapa.'});
+  try{
+    const url='https://router.project-osrm.org/route/v1/driving/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=false';
+    const response=await fetch(url,{signal:AbortSignal.timeout(10000)});
+    if(!response.ok) throw new Error('Servicio de rutas no disponible.');
+    const data=await response.json();
+    if(data.code!=='Ok'||!data.routes?.[0]) throw new Error('No se encontró una ruta por calles.');
+    const km=data.routes[0].distance/1000;
+    const minimum=service==='Taxi Moto'?10:15, perKm=service==='Taxi Moto'?2:3;
+    const fare=minimum+Math.max(0,km-1)*perKm;
+    res.json({estimated_km:Number(km.toFixed(3)),estimated_fare:Number(fare.toFixed(2)),currency:'BOB'});
+  }catch(err){console.error('Cotización de tarifa:',err);res.status(503).json({error:'No se pudo calcular la ruta por calles. Intenta nuevamente.'});}
+});
+
 app.post('/api/orders', async (req, res) => {
   try {
-    const { service, city = 'Riberalta', customer, phone, pickup, destination, details = '' } = req.body || {};
+    const { service, city = 'Riberalta', customer, phone, pickup, destination, details = '', estimated_km, estimated_fare } = req.body || {};
     if (!services.has(service)) return res.status(400).json({ error: 'Selecciona un servicio válido.' });
     if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona Riberalta o Guayaramerín.' });
     if (![customer, phone, pickup, destination].every(v => typeof v === 'string' && v.trim())) {
@@ -194,9 +214,11 @@ app.post('/api/orders', async (req, res) => {
         clean.details === null || clean.details.length > 1000) {
       return res.status(400).json({ error: 'Revisa los límites: nombre 100, teléfono 30, direcciones 300 y detalle 1000 caracteres.' });
     }
+    const km = Number(estimated_km), quote = Number(estimated_fare);
+    const hasQuote = Number.isFinite(km) && km > 0 && km < 500 && Number.isFinite(quote) && quote >= 0 && quote < 100000;
     const result = await pool.query(
-      'INSERT INTO orders(service,city,customer,phone,pickup,destination,details) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,service,city,status,created_at',
-      [service, city, clean.customer, clean.phone, clean.pickup, clean.destination, clean.details]
+      'INSERT INTO orders(service,city,customer,phone,pickup,destination,details,estimated_km,estimated_fare) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,service,city,status,created_at,estimated_km,estimated_fare',
+      [service, city, clean.customer, clean.phone, clean.pickup, clean.destination, clean.details, hasQuote ? km : null, hasQuote ? quote : null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -234,7 +256,7 @@ app.get('/api/orders', async (req, res) => {
         where.push('status = $' + values.length);
       }
       const result = await pool.query(
-        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,fare,commission_amount,created_at FROM orders ' +
+        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
         (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
         values
       );
@@ -243,7 +265,7 @@ app.get('/api/orders', async (req, res) => {
     const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
     if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
     const result = await pool.query(
-      'SELECT id,service,city,status,driver,pickup,destination,fare,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      'SELECT id,service,city,status,driver,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
       [phone]
     );
     res.json(result.rows);
@@ -312,25 +334,33 @@ app.patch('/api/orders/:id/start-trip', requireDriver, async (req, res) => {
 
 app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   const driverName = (req.get('x-driver-name') || '').trim();
-  const fare = Number(req.body?.fare);
-  if (!validOrderId(req.params.id) || !driverName || !Number.isFinite(fare) || fare < 0 || fare > 100000) {
-    return res.status(400).json({ error: 'Indica un monto válido en bolivianos.' });
-  }
+  if (!validOrderId(req.params.id) || !driverName) return res.status(400).json({ error: 'Datos del conductor no válidos.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const order = await client.query(`SELECT id,driver,status FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
-    if (!order.rowCount || !['Viaje en curso','Conductor llegó'].includes(order.rows[0].status)) {
+    const orderResult = await client.query(`SELECT id,driver,status,service,actual_km FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
+    if (!orderResult.rowCount || !['Viaje en curso','Conductor llegó'].includes(orderResult.rows[0].status)) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
     }
+    const order=orderResult.rows[0];
     const account = await client.query('SELECT id,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) FOR UPDATE', [driverName]);
     if (!account.rowCount) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'No se encontró la cuenta del conductor.' }); }
     if (Number(account.rows[0].wallet_balance) < 1) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Saldo insuficiente. Debes recargar para finalizar este servicio.' }); }
+    let fare;
+    if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
+      const km=Number(order.actual_km||0);
+      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'Todavía no hay distancia GPS registrada. Mantén el GPS activo durante el viaje antes de finalizar.'});}
+      const minimum=order.service==='Taxi Moto'?10:15, perKm=order.service==='Taxi Moto'?2:3;
+      fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
+    }else{
+      fare=Number(req.body?.fare);
+      if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'Indica un monto válido para el servicio.'});}
+    }
     const updated = await client.query(
       `UPDATE orders SET status='Completado', fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
        WHERE id=$1 AND driver=$2
-       RETURNING id,status,driver,fare,payment_status`,
+       RETURNING id,status,driver,fare,actual_km,payment_status`,
       [req.params.id, driverName, fare]
     );
     const balance = await client.query(`UPDATE drivers SET wallet_balance=wallet_balance-1,updated_at=NOW() WHERE id=$1 RETURNING wallet_balance`, [account.rows[0].id]);
@@ -587,6 +617,11 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   }
 });
 
+function distanceMeters(aLat,aLng,bLat,bLng){
+  const rad=v=>v*Math.PI/180, dLat=rad(bLat-aLat),dLng=rad(bLng-aLng);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(aLat))*Math.cos(rad(bLat))*Math.sin(dLng/2)**2;
+  return 6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));
+}
 app.post('/api/orders/:id/location', requireDriver, async (req, res) => {
   const driverName = (req.get('x-driver-name') || '').trim();
   const { latitude, longitude, accuracy } = req.body || {};
@@ -597,18 +632,27 @@ app.post('/api/orders/:id/location', requireDriver, async (req, res) => {
     return res.status(400).json({ error: 'Ubicación GPS no válida.' });
   }
   try {
+    const order=await pool.query('SELECT status FROM orders WHERE id=$1 AND driver=$2',[req.params.id,driverName]);
+    if(!order.rowCount||!['Aceptado','Conductor llegó','Viaje en curso'].includes(order.rows[0].status))
+      return res.status(403).json({error:'El pedido no está asignado a este conductor o ya terminó.'});
+    const previous=await pool.query('SELECT latitude,longitude FROM order_locations WHERE order_id=$1',[req.params.id]);
+    let addedKm=0;
+    if(order.rows[0].status==='Viaje en curso'&&previous.rowCount&&(accuracy==null||accuracy<=100)){
+      const meters=distanceMeters(Number(previous.rows[0].latitude),Number(previous.rows[0].longitude),latitude,longitude);
+      if(meters>=5&&meters<=250) addedKm=meters/1000;
+    }
     const result = await pool.query(
       `INSERT INTO order_locations(order_id,driver,latitude,longitude,accuracy,updated_at)
-       SELECT id,$2,$3,$4,$5,NOW() FROM orders
-       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
+       VALUES($1,$2,$3,$4,$5,NOW())
        ON CONFLICT(order_id) DO UPDATE SET driver=EXCLUDED.driver,
          latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
          accuracy=EXCLUDED.accuracy,updated_at=NOW()
        RETURNING order_id,latitude,longitude,accuracy,updated_at`,
       [req.params.id, driverName, latitude, longitude, accuracy ?? null]
     );
-    if (!result.rowCount) return res.status(403).json({ error: 'El pedido no está asignado a este repartidor o ya terminó.' });
-    res.json(result.rows[0]);
+    if(addedKm>0) await pool.query('UPDATE orders SET actual_km=COALESCE(actual_km,0)+$1 WHERE id=$2 AND status=\'Viaje en curso\'',[addedKm,req.params.id]);
+    const km=await pool.query('SELECT actual_km FROM orders WHERE id=$1',[req.params.id]);
+    res.json({...result.rows[0],actual_km:Number(km.rows[0]?.actual_km||0)});
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudo guardar la ubicación GPS.' });
