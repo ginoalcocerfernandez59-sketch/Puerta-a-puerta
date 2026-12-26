@@ -1,6 +1,8 @@
 const express = require('express');
 const { Pool } = require('pg');
 const crypto = require('node:crypto');
+const webpush = require('web-push');
+if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) webpush.setVapidDetails('mailto:soporte@central-riberalta.app', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 
 const app = express();
 const allowedOrigins = new Set(['https://ccindex-html.onrender.com', 'https://central-riberalta.onrender.com']);
@@ -54,6 +56,7 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
@@ -235,7 +238,11 @@ app.post('/api/orders', async (req, res) => {
       'INSERT INTO orders(service,city,customer,phone,pickup,destination,details,estimated_km,estimated_fare) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,service,city,status,created_at,estimated_km,estimated_fare',
       [service, city, clean.customer, clean.phone, clean.pickup, clean.destination, clean.details, hasQuote ? km : null, hasQuote ? quote : null]
     );
-    res.status(201).json(result.rows[0]);
+    const createdOrder = result.rows[0];
+    if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+      notifyEligibleDrivers({ ...createdOrder, customer: clean.customer, pickup: clean.pickup, destination: clean.destination }).catch(err => console.error('Push de nueva solicitud:', err));
+    }
+    res.status(201).json(createdOrder);
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudo guardar el pedido. Comprueba la conexión del servidor.' });
@@ -627,6 +634,33 @@ app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cambiar el estado.' }); }
 });
 
+app.get('/api/push/public-key', (_req,res) => {
+  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return res.status(503).json({error:'Notificaciones push aún no configuradas.'});
+  res.json({publicKey:process.env.VAPID_PUBLIC_KEY});
+});
+app.post('/api/driver/push-subscription', requireDriver, async (req,res) => {
+  const sub=req.body?.subscription, city=req.body?.city||'Riberalta';
+  if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth || !cities.has(city)) return res.status(400).json({error:'Suscripción de notificaciones no válida.'});
+  try {
+    const account=req.driverAccount;
+    const prefs=await pool.query('SELECT vehicle_type,service_types FROM drivers WHERE id=$1',[account.id]);
+    const p=prefs.rows[0]||{};
+    await pool.query(`INSERT INTO driver_push_subscriptions(driver_id,endpoint,subscription,city,service_types,vehicle_type,updated_at)
+      VALUES($1,$2,$3::jsonb,$4,$5,$6,NOW())
+      ON CONFLICT(endpoint) DO UPDATE SET driver_id=EXCLUDED.driver_id,subscription=EXCLUDED.subscription,city=EXCLUDED.city,service_types=EXCLUDED.service_types,vehicle_type=EXCLUDED.vehicle_type,updated_at=NOW()`,
+      [account.id,sub.endpoint,JSON.stringify(sub),city,p.service_types||[],p.vehicle_type||'']);
+    res.json({ok:true,enabled:true});
+  } catch(err){console.error('Guardar suscripción push:',err);res.status(503).json({error:'No se pudo activar el aviso en segundo plano.'});}
+});
+async function notifyEligibleDrivers(order) {
+  const result=await pool.query(`SELECT s.id,s.subscription FROM driver_push_subscriptions s
+    JOIN drivers d ON d.id=s.driver_id
+    WHERE d.active=true AND s.city=$1 AND $2=ANY(s.service_types)
+    AND ($2='Delivery' OR ($2='Taxi Auto' AND s.vehicle_type='Automóvil') OR ($2='Taxi Moto' AND s.vehicle_type='Moto'))`,
+    [order.city,order.service]);
+  const payload=JSON.stringify({title:'CENTRAL RIBERALTA · NUEVA SOLICITUD',body:order.service+' · '+(order.estimated_fare!=null?'Bs '+Number(order.estimated_fare).toFixed(2):'Tarifa por confirmar'),tag:'central-order-'+order.id,url:'/'});
+  await Promise.all(result.rows.map(async row=>{try{await webpush.sendNotification(row.subscription,payload,{TTL:90,urgency:'high'});}catch(err){if(err.statusCode===404||err.statusCode===410)await pool.query('DELETE FROM driver_push_subscriptions WHERE id=$1',[row.id]);else console.error('No se pudo enviar push:',err.statusCode||err.message);}}));
+}
 app.post('/api/driver/preferences', requireDriver, async (req,res) => {
   const vehicle = req.body?.vehicle_type;
   const selected = req.body?.service_types;
