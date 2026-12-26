@@ -193,7 +193,7 @@ app.get('/api/health', async (_req, res) => {
 app.post('/api/fare-quote', async (req,res) => {
   const {service,pickup,destination}=req.body||{};
   if(!['Taxi Auto','Taxi Moto'].includes(service)) return res.status(400).json({error:'La tarifa automática está disponible para Taxi Auto y Taxi Moto.'});
-  const parse=(v)=>{const m=String(v||'').match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$/);return m?[Number(m[1]),Number(m[2])]:null};
+  const parse=(v)=>{const m=String(v||'').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?[Number(m[1]),Number(m[2])]:null};
   const a=parse(pickup),b=parse(destination);
   if(!a||!b||Math.abs(a[0])>90||Math.abs(b[0])>90||Math.abs(a[1])>180||Math.abs(b[1])>180) return res.status(400).json({error:'Marca recogida y destino en el mapa.'});
   try{
