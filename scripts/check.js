@@ -17,11 +17,15 @@ for (const item of requiredWallet) if (!server.includes(item)) throw new Error('
 if (!server.includes("app.get('/api/driver/access'") || !server.includes('wallet_balance:Number(result.rows[0]?.wallet_balance || 0)')) throw new Error('Falta el endpoint de consulta del saldo del conductor.');
 const requiredCancellation = ["app.post('/api/orders/:id/cancel'", "app.delete('/api/admin/orders/:id'", "wallet_deducted: 0", "ADD COLUMN IF NOT EXISTS cancellation_reason", "cancellation_count=cancellation_count+1", "INTERVAL '30 minutes'", "INTERVAL '2 hours'", "INTERVAL '24 hours'", "CREATE TABLE IF NOT EXISTS passenger_sanctions", "INTERVAL '1 hour'", "INTERVAL '6 hours'", "INTERVAL '72 hours'", "blocked_until"];
 for (const item of requiredCancellation) if (!server.includes(item)) throw new Error('Cancelación/administración: falta ' + item);
-if (server.includes('wallet_balance=wallet_balance-1')) throw new Error('No debe descontarse Bs 1 por viaje: el conductor paga Bs 20 semanales.');
+if ((server.match(/wallet_balance=wallet_balance-1/g) || []).length !== 2) throw new Error('Debe descontarse exactamente Bs 1 por cada servicio completado desde ambos flujos.');
+if (!server.includes("VALUES($1,$2,'servicio',1,1,-1)")) throw new Error('Falta registrar el descuento de Bs 1 en el historial de saldo.');
+if (!server.includes('fee_per_service:1') || server.includes('weekly_fee:20')) throw new Error('La regla debe ser Bs 1 por servicio, no tarifa semanal.');
 for (const item of ["app.post('/api/orders/:id/passenger-complete'", "app.post('/api/orders/:id/rating'", "app.post('/api/orders/:id/driver-rating'", 'rating_sum INTEGER', 'average_rating NUMERIC', 'driver_rating_comment', "INTERVAL '24 hours'"]) if (!server.includes(item)) throw new Error('Finalización/valoraciones/historial: falta ' + item);
 if (!server.includes("req.body.phone.replace(/\\D/g, '')")) throw new Error('La cancelación del pasajero debe normalizar correctamente el teléfono.');
 if (!html.includes("async function cancelPassengerOrder()") || !html.includes("'/orders/'+id+'/cancel-passenger'")) throw new Error('Falta el flujo completo para cancelar un pedido pendiente y volver a pedir.');
-if (!html.includes('La tarifa semanal acordada cubre el uso de la app. Las cancelaciones no descuentan saldo.')) throw new Error('El aviso de saldo del conductor no coincide con las reglas vigentes.');
+if (!html.includes('Se descuenta Bs 1 del saldo por cada servicio completado. Recarga para mantener saldo disponible.')) throw new Error('El aviso de saldo no refleja el descuento por servicio completado.');
+if (!html.includes('Se descontó Bs 1 de tu saldo por este servicio completado.')) throw new Error('La confirmación del conductor no informa el descuento correcto.');
+if (!html.includes("localStorage.removeItem('central-active-order')")) throw new Error('Al finalizar, el pedido activo del pasajero debe limpiarse automáticamente.');
 const requiredPriority = ['priority_score INTEGER NOT NULL DEFAULT 100','completed_trips INTEGER NOT NULL DEFAULT 0','rejected_requests INTEGER NOT NULL DEFAULT 0','driver_rejected_orders','priority_score-5','priority_score+2','ORDER BY d.priority_score DESC','rating_sum INTEGER','rating_count INTEGER','average_rating NUMERIC'];
 for (const item of requiredPriority) if (!server.includes(item)) throw new Error('Puntaje/prioridad del conductor: falta ' + item);
 const requiredFare = ["app.post('/api/fare-quote'", "estimated_km NUMERIC", "estimated_fare NUMERIC", "actual_km NUMERIC", "distanceMeters", "Math.max(0,km-1)*perKm", "actual_km=COALESCE(actual_km,0)+$1"];
@@ -29,4 +33,4 @@ for (const item of requiredFare) if (!server.includes(item)) throw new Error('Ta
 const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','Distancia GPS:'];
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
-console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, tarifa semanal sin cobro por viaje, cancelación sin descuento, valoraciones y prioridad.');
+console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, descuento de Bs 1 por servicio completado, cancelación sin descuento, valoraciones y prioridad.');
