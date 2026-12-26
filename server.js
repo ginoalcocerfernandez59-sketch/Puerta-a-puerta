@@ -162,7 +162,7 @@ async function requireDriver(req, res, next) {
 }
 function requireOwner(req, res, next) {
   const supplied = req.get('x-admin-key');
-  const acceptedKeys = [process.env.CENTRAL_ADMIN_KEY, ownerPanelKey, adminKey].filter(Boolean);
+  const acceptedKeys = [process.env.CENTRAL_ADMIN_KEY || ownerPanelKey || adminKey].filter(Boolean);
   if (!acceptedKeys.includes(supplied)) return res.status(401).json({ error: 'Clave privada de administración incorrecta.' });
   next();
 }
