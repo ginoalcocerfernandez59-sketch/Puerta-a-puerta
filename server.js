@@ -258,7 +258,7 @@ app.post('/api/orders', async (req, res) => {
 
 
 app.post('/api/orders/:id/cancel-passenger', async (req, res) => {
-  const phone = typeof req.body?.phone === 'string' ? req.body.phone.replace(/\\D/g, '') : '';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.replace(/\D/g, '') : '';
   if (!validOrderId(req.params.id) || !phone) return res.status(400).json({ error: 'Número de pedido o teléfono no válido.' });
   try {
     const result = await pool.query(
