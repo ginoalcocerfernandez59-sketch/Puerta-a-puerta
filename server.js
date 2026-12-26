@@ -524,8 +524,8 @@ app.post('/api/orders/:id/driver-rating', requireDriver, async (req,res) => {
   try{
     const result=await pool.query("UPDATE orders SET driver_rating=$1,driver_rating_comment=$2,driver_rated_at=NOW() WHERE id=$3 AND LOWER(driver)=LOWER($4) AND status='Completado' AND driver_rating IS NULL RETURNING id,driver_rating,driver_rating_comment,driver_rated_at",[rating,comment,req.params.id,driverName]);
     if(!result.rowCount){
-      const existing=await pool.query("SELECT driver_rating FROM orders WHERE id=$1 AND LOWER(driver)=LOWER($2) AND status='Completado'",[req.params.id,driverName]);
-      if(existing.rowCount&&existing.rows[0].driver_rating!=null)return res.status(409).json({error:'Este pasajero ya fue valorado.'});
+      const existing=await pool.query("SELECT id,driver_rating,driver_rating_comment,driver_rated_at FROM orders WHERE id=$1 AND LOWER(driver)=LOWER($2) AND status='Completado'",[req.params.id,driverName]);
+      if(existing.rowCount&&existing.rows[0].driver_rating!=null)return res.json({...existing.rows[0],already_rated:true});
       return res.status(403).json({error:'No se pudo guardar la valoración de este pasajero.'});
     }
     res.json(result.rows[0]);
