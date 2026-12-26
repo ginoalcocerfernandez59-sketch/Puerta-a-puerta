@@ -54,7 +54,7 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -269,7 +269,7 @@ app.get('/api/orders', async (req, res) => {
         where.push('status = $' + values.length);
       }
       const result = await pool.query(
-        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
+        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
         (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
         values
       );
@@ -278,7 +278,7 @@ app.get('/api/orders', async (req, res) => {
     const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
     if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
     const result = await pool.query(
-      'SELECT id,service,city,status,driver,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
       [phone]
     );
     res.json(result.rows);
@@ -422,8 +422,9 @@ app.post('/api/orders/:id/messages', async (req, res) => {
 });
 
 app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
-  const { driver, service, city } = req.body || {};
+  const { driver, vehicle_type, service, city } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
+  if (!['Automóvil','Moto'].includes(vehicle_type)) return res.status(400).json({ error: 'Selecciona si conduces Automóvil o Moto.' });
   if (!services.has(service)) return res.status(400).json({ error: 'Selecciona el tipo de servicio que vas a aceptar.' });
   if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona una ciudad válida.' });
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
@@ -431,10 +432,10 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
     const account = await pool.query('SELECT wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [driver.trim()]);
     if (account.rowCount && Number(account.rows[0].wallet_balance) < 1) return res.status(402).json({ error: 'Tu saldo está agotado. Recarga para aceptar servicios.' });
     const result = await pool.query(
-      `UPDATE orders SET status='Aceptado', driver=$1
-       WHERE id=$2 AND status='Pendiente' AND service=$3 AND city=$4
-       RETURNING id,service,city,status,driver,created_at`,
-      [driver.trim(), req.params.id, service, city]
+      `UPDATE orders SET status='Aceptado', driver=$1, vehicle_type=$2
+       WHERE id=$3 AND status='Pendiente' AND service=$4 AND city=$5
+       RETURNING id,service,city,status,driver,vehicle_type,created_at`,
+      [driver.trim(), vehicle_type, req.params.id, service, city]
     );
     if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado, no está disponible o pertenece a otra ciudad.' });
     res.json(result.rows[0]);
