@@ -329,7 +329,7 @@ app.get('/api/orders', async (req, res) => {
       if (status === 'Pendiente') { values.push(driverName); where.push("(status = 'Pendiente' OR (driver = $" + values.length + " AND status IN ('Aceptado','Conductor llegó','Viaje en curso')))"); }
       else if (status) add('status = ?', String(status));
       const result = await pool.query(
-        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,driver_rating,driver_rating_comment,created_at FROM orders ' +
+        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,passenger_arrival_response,driver_rating,driver_rating_comment,created_at FROM orders ' +
         (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') + 'ORDER BY created_at DESC LIMIT 300', values
       );
       return res.json(result.rows);
