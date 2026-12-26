@@ -266,7 +266,7 @@ app.get('/api/orders', async (req, res) => {
       }
       if (service) add('service = ?', service);
       if (city) add('city = ?', city);
-      if (status === 'Pendiente') { values.push(driverName); where.push("(status = 'Pendiente' OR driver = $" + values.length + ")"); }
+      if (status === 'Pendiente') { values.push(driverName); where.push("(status = 'Pendiente' OR (driver = $" + values.length + " AND status IN ('Aceptado','Conductor llegó','Viaje en curso')))"); }
       else if (status) add('status = ?', String(status));
       const result = await pool.query(
         'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
