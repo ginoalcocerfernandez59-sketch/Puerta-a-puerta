@@ -24,6 +24,24 @@
 <label class="small">Ciudad del servicio</label><select id="customerCity" class="field"><option value="Riberalta">Riberalta</option><option value="Guayaramerín">Guayaramerín</option><option value="Trinidad">Trinidad</option></select><label class="small">Tipo de servicio</label><select id="service" class="field"><option value="Taxi Auto">🚕 Taxi Auto</option><option value="Taxi Moto">🏍️ Taxi Moto</option><option value="Delivery">📦 Delivery</option></select>
 <label class="small">Tu nombre</label><input id="customer" class="field" placeholder="Nombre">
 <label class="small">Tu teléfono (para consultar tu solicitud)</label><input id="phone" class="field" inputmode="tel" placeholder="Número de celular">
+<div id="deliveryForm" class="card hidden" style="border:2px solid #08734e">
+ <b>📦 PEDIDO DELIVERY</b><p class="hint">Selecciona qué necesitas y completa los datos para el repartidor.</p>
+ <label class="small">¿Qué necesitas?</label>
+ <div class="actions" id="deliveryTypes">
+  <button type="button" class="delivery-type" data-type="Medicinas">💊 MEDICINAS</button>
+  <button type="button" class="delivery-type" data-type="Encomienda">📦 ENCOMIENDA</button>
+  <button type="button" class="delivery-type" data-type="Comida">🍽️ COMIDA</button>
+ </div>
+ <input id="deliveryType" type="hidden" value="">
+ <label class="small" for="deliveryDescription">¿Qué comida, medicamento o encomienda debemos recoger o comprar?</label>
+ <textarea id="deliveryDescription" class="field" rows="3" placeholder="Describe detalladamente qué necesitas..."></textarea>
+ <label class="small" for="deliveryFrom">¿De dónde se recoge o compra?</label>
+ <input id="deliveryFrom" class="field" placeholder="Tienda, farmacia, restaurante o lugar">
+ <label class="small" for="deliveryFor">¿A nombre de quién está?</label>
+ <input id="deliveryFor" class="field" placeholder="Nombre de la persona">
+ <label class="small" for="deliveryInstructions">Indicaciones adicionales</label>
+ <textarea id="deliveryInstructions" class="field" rows="2" placeholder="Referencias, detalles o instrucciones para el repartidor..."></textarea>
+</div>
 <div id="points" class="status">Origen: sin marcar · Destino: sin marcar</div><div id="fareEstimate" class="status" aria-live="polite">Tarifa estimada: marca recogida y destino para calcular por ruta de calles.</div><button id="retryFare" class="hidden" type="button" onclick="retryFareQuote()">Reintentar cálculo de tarifa</button><div class="maplabel">Mapa de <span id="customerMapCity">Riberalta</span> · toca para marcar origen y destino</div><div id="map"></div><div class="small" id="onlineDriversStatus" role="status">Buscando conductores conectados…</div>
 
 <div class="actions"><button onclick="gpsOrigin()">Usar mi ubicación como origen</button><button onclick="resetPoints()">Borrar puntos</button></div>
@@ -111,7 +129,7 @@ async function sendArrivalResponse(response){
  catch(e){message('arrivalResponseStatus',e.message)}
  finally{$('passengerLeaving').disabled=false;$('passengerBoarded').disabled=false}
 }
-async function requestService(){const customer=$('customer').value.trim(),phone=$('phone').value.trim();if(!customer||!phone)return message('cs','Completa tu nombre y teléfono.');if(!origin||!destination)return message('cs','Marca origen y destino en el mapa.');if($('service').value!=='Delivery'&&!latestQuote){updateConfirmState();return message('cs','No puedes confirmar todavía: espera a que aparezca la tarifa estimada o toca Reintentar cálculo de tarifa.');}message('cs','Enviando solicitud…');try{const data=await api('/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:$('service').value,city:$('customerCity').value,customer,phone,pickup:coord(origin),destination:coord(destination),details:'Solicitud desde el mapa de Central Riberalta',estimated_km:latestQuote?.estimated_km,estimated_fare:latestQuote?.estimated_fare})});lastPhone=phone;localStorage.setItem('central-phone',phone);$('ratingPanel').classList.add('hidden');selectedRating=0;ratingOrderId=null;$('cancelPassengerOrder').classList.remove('hidden');message('cs','¡Solicitud enviada! Número '+data.id+'. '+(latestQuote?'Tarifa estimada: Bs '+Number(latestQuote.estimated_fare).toFixed(2)+'. ':'')+'Esperando conductor.');$('tracking').classList.remove('hidden');watchCustomer(data.id,phone); }catch(e){message('cs','No se pudo enviar: '+e.message)}}
+async function requestService(){const customer=$('customer').value.trim(),phone=$('phone').value.trim(),isDelivery=$('service').value==='Delivery';if(!customer||!phone)return message('cs','Completa tu nombre y teléfono.');if(isDelivery){if(!$('deliveryType').value)return message('cs','Selecciona Medicinas, Encomienda o Comida.');if(!$('deliveryDescription').value.trim())return message('cs','Describe qué necesitas recoger o comprar.');if(!$('deliveryFrom').value.trim())return message('cs','Indica de dónde se recoge o compra.');if(!$('deliveryFor').value.trim())return message('cs','Indica a nombre de quién está.');}if(!origin||!destination)return message('cs','Marca origen y destino en el mapa.');if(!isDelivery&&!latestQuote){updateConfirmState();return message('cs','No puedes confirmar todavía: espera a que aparezca la tarifa estimada o toca Reintentar cálculo de tarifa.');}const details=isDelivery?'DELIVERY · '+$('deliveryType').value+'\nQUÉ DEBE RECOGER O COMPRAR: '+$('deliveryDescription').value.trim()+'\nDE DÓNDE SE RECOGE O COMPRA: '+$('deliveryFrom').value.trim()+'\nA NOMBRE DE QUIÉN ESTÁ: '+$('deliveryFor').value.trim()+'\nINDICACIONES: '+$('deliveryInstructions').value.trim():'Solicitud de Taxi desde el mapa de Central Riberalta';message('cs','Enviando solicitud…');try{const data=await api('/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:$('service').value,city:$('customerCity').value,customer,phone,pickup:coord(origin),destination:coord(destination),details,estimated_km:latestQuote?.estimated_km,estimated_fare:latestQuote?.estimated_fare})});lastPhone=phone;localStorage.setItem('central-phone',phone);$('ratingPanel').classList.add('hidden');selectedRating=0;ratingOrderId=null;$('cancelPassengerOrder').classList.remove('hidden');message('cs','¡Solicitud enviada! Número '+data.id+'. '+(latestQuote?'Tarifa estimada: Bs '+Number(latestQuote.estimated_fare).toFixed(2)+'. ':'')+'Esperando conductor.');$('tracking').classList.remove('hidden');watchCustomer(data.id,phone); }catch(e){message('cs','No se pudo enviar: '+e.message)}}
 async function cancelPassengerOrder(){
  const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
  if(!id||!phone)return message('cs','No se encontró el pedido activo. Actualiza la pantalla.');
@@ -273,7 +291,7 @@ async function loadOrders(){
    const amount=o.estimated_fare??o.fare;
    fare.textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';
    const info=document.createElement('p');info.className='small';
-   info.textContent='PASAJERO: '+o.customer+' · TELÉFONO: '+o.phone+'\nPUNTO DE RECOGIDA (GPS): '+o.pickup+'\nPUNTO DE DESTINO (GPS): '+o.destination+'\nPRECIO VISIBLE: '+(amount!==null&&amount!==undefined&&amount!==''?'Bs '+Number(amount).toFixed(2):'Por confirmar')+(o.passenger_arrival_response?'\nRESPUESTA DEL PASAJERO: '+o.passenger_arrival_response:'');
+   info.textContent='CLIENTE: '+o.customer+' · TELÉFONO: '+o.phone+'\n'+(o.service==='Delivery'?'DETALLE DEL PEDIDO:\n'+(o.details||'Sin detalle')+'\n':'')+'PUNTO DE RECOGIDA (GPS): '+o.pickup+'\nPUNTO DE DESTINO (GPS): '+o.destination+'\nPRECIO VISIBLE: '+(amount!==null&&amount!==undefined&&amount!==''?'Bs '+Number(amount).toFixed(2):'Por confirmar')+(o.passenger_arrival_response?'\nRESPUESTA DEL PASAJERO: '+o.passenger_arrival_response:'');
    el.append(head,fare,info);
    if(o.status==='Pendiente'){
     const actions=document.createElement('div');actions.className='incoming-actions';
@@ -288,7 +306,7 @@ async function loadOrders(){
   message('ds','Conectado. Solicitudes nuevas: '+pending.length);
  }catch(e){message('ds','No se pudo conectar: '+e.message);}
 }
-function showIncomingRequest(o){if(!o||activeOrder)return;const overlay=$('incomingOverlay');if(!overlay)return;const amount=o.estimated_fare??o.fare;$('incomingKind').textContent=o.service==='Delivery'?'📦 DELIVERY':o.service==='Taxi Moto'?'🏍️ TAXI MOTO':'🚕 TAXI AUTO';$('incomingFare').textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';$('incomingDetails').textContent='Pasajero: '+o.customer+'\nTeléfono: '+o.phone+'\nRecogida: '+o.pickup+'\nDestino: '+o.destination;overlay.classList.remove('hidden');$('incomingAccept').onclick=async()=>{overlay.classList.add('hidden');await accept(o)};$('incomingReject').onclick=async()=>{overlay.classList.add('hidden');await rejectOrder(o)}}
+function showIncomingRequest(o){if(!o||activeOrder)return;const overlay=$('incomingOverlay');if(!overlay)return;const amount=o.estimated_fare??o.fare;$('incomingKind').textContent=o.service==='Delivery'?'📦 DELIVERY':o.service==='Taxi Moto'?'🏍️ TAXI MOTO':'🚕 TAXI AUTO';$('incomingFare').textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';$('incomingDetails').textContent='Cliente: '+o.customer+'\nTeléfono: '+o.phone+(o.service==='Delivery'?'\nDETALLE DEL PEDIDO:\n'+(o.details||'Sin detalle'):'')+'\nRecogida: '+o.pickup+'\nDestino: '+o.destination;overlay.classList.remove('hidden');$('incomingAccept').onclick=async()=>{overlay.classList.add('hidden');await accept(o)};$('incomingReject').onclick=async()=>{overlay.classList.add('hidden');await rejectOrder(o)}}
 async function rejectOrder(o){
  if(!confirm('¿Rechazar esta solicitud de '+(o.service==='Delivery'?'DELIVERY':'TAXI')+'?'))return;
  try{
@@ -343,7 +361,7 @@ async function complete(){
  }catch(e){message('ds','No se pudo finalizar el servicio: '+e.message)}
  finally{driverFinalizeBusy=false;if(button)button.disabled=false;}
 }
-$('service').addEventListener('change',()=>{latestQuote=null;updateFareInput();scheduleFareQuote();updateConfirmState()});updateFareInput();updateConfirmState();
+function updateDeliveryForm(){const on=$('service').value==='Delivery';$('deliveryForm').classList.toggle('hidden',!on);if(!on){$('deliveryType').value='';document.querySelectorAll('.delivery-type').forEach(b=>b.classList.remove('active'));}}document.querySelectorAll('.delivery-type').forEach(b=>b.addEventListener('click',()=>{$('deliveryType').value=b.dataset.type;document.querySelectorAll('.delivery-type').forEach(x=>x.classList.toggle('active',x===b));}));$('service').addEventListener('change',()=>{latestQuote=null;updateDeliveryForm();updateFareInput();scheduleFareQuote();updateConfirmState()});updateDeliveryForm();updateFareInput();updateConfirmState();
 function cityCenter(city){return CITY_CENTERS[city]||CITY_CENTERS.Riberalta}
 function changeCustomerCity(){const city=$('customerCity').value;localStorage.setItem('central-customer-city',city);$('customerMapCity').textContent=city;map.setView(cityCenter(city),14);resetPoints();latestQuote=null;message('fareEstimate','Marca recogida y destino en '+city+' para consultar la tarifa.')}
 function changeDriverCity(){const city=$('driverCity').value;localStorage.setItem('central-driver-city',city);$('driverMapCity').textContent=city;driverMap.setView(cityCenter(city),14);loadOrders()}
