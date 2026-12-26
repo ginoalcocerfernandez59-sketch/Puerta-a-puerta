@@ -489,10 +489,10 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
   try {
     await client.query('BEGIN'); inTransaction = true;
     const result = await client.query(
-      \`UPDATE orders
+      `UPDATE orders
        SET status='Cancelado', cancelled_at=NOW(), cancellation_reason=$3
        WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
-       RETURNING id,service,status,driver,phone,cancelled_at,cancellation_reason\`,
+       RETURNING id,service,status,driver,phone,cancelled_at,cancellation_reason`,
       [req.params.id, driverName, reason]
     );
     if (!result.rowCount) { await client.query('ROLLBACK'); inTransaction = false; return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' }); }
@@ -500,27 +500,27 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
     // Un pedido falso/no-show confirmado sanciona al pasajero, no cuenta como cancelación del conductor.
     let driverPenalty = null;
     if (req.driverAccount?.id && !falseRequest) {
-      const penalty = await client.query(\`UPDATE drivers
+      const penalty = await client.query(`UPDATE drivers
         SET cancellation_count=cancellation_count+1,
             cancellation_blocks=CASE WHEN (cancellation_count+1)%3=0 THEN cancellation_blocks+1 ELSE cancellation_blocks END,
             blocked_until=CASE WHEN (cancellation_count+1)%3=0 THEN NOW()+CASE WHEN cancellation_blocks=0 THEN INTERVAL '30 minutes' WHEN cancellation_blocks=1 THEN INTERVAL '2 hours' ELSE INTERVAL '24 hours' END ELSE blocked_until END,
             updated_at=NOW()
         WHERE id=$1
-        RETURNING cancellation_count,cancellation_blocks,blocked_until\`, [req.driverAccount.id]);
+        RETURNING cancellation_count,cancellation_blocks,blocked_until`, [req.driverAccount.id]);
       driverPenalty = penalty.rows[0] || null;
     }
     let passengerPenalty = null;
     if (falseRequest) {
       const rawPhone = String(result.rows[0].phone || '').trim();
       const phoneKey = rawPhone.replace(/\D/g, '') || rawPhone;
-      const p = await client.query(\`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
+      const p = await client.query(`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
         VALUES($1,1,1,NOW()+INTERVAL '1 hour')
         ON CONFLICT(phone) DO UPDATE SET
           false_reports=passenger_sanctions.false_reports+1,
           blocks_count=passenger_sanctions.blocks_count+1,
           blocked_until=NOW()+CASE WHEN passenger_sanctions.blocks_count=0 THEN INTERVAL '1 hour' WHEN passenger_sanctions.blocks_count=1 THEN INTERVAL '6 hours' WHEN passenger_sanctions.blocks_count=2 THEN INTERVAL '24 hours' ELSE INTERVAL '72 hours' END,
           updated_at=NOW()
-        RETURNING false_reports,blocks_count,blocked_until\`, [phoneKey]);
+        RETURNING false_reports,blocks_count,blocked_until`, [phoneKey]);
       passengerPenalty = p.rows[0] || null;
     }
     await client.query('COMMIT'); inTransaction = false;
