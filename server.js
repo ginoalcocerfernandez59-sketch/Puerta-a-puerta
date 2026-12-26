@@ -457,6 +457,14 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
 });
 
 
+app.get('/api/driver/account', requireDriver, async (req,res) => {
+  try {
+    const result = await pool.query('SELECT id,name,active,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
+    if (!result.rowCount) return res.status(404).json({error:'No se encontró tu cuenta de conductor.'});
+    const d = result.rows[0];
+    res.json({id:d.id,name:d.name,active:d.active,wallet_balance:Number(d.wallet_balance || 0),currency:'Bs'});
+  } catch(err) { console.error(err); res.status(503).json({error:'No se pudo consultar tu saldo.'}); }
+});
 app.post('/api/driver/recharge-requests', requireDriver, async (req,res) => {
   const amount=Number(req.body?.amount);
   const data=typeof req.body?.receipt_data==='string'?req.body.receipt_data:'';
