@@ -57,7 +57,7 @@ async function initDb() {
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT ''`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -359,9 +359,6 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
     }
     const order=orderResult.rows[0];
-    const account = await client.query('SELECT id,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) FOR UPDATE', [driverName]);
-    if (!account.rowCount) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'No se encontró la cuenta del conductor.' }); }
-    if (Number(account.rows[0].wallet_balance) < 1) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Saldo insuficiente. Debes recargar para finalizar este servicio.' }); }
     let fare;
     if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
       const km=Number(order.actual_km||0);
@@ -378,10 +375,8 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
        RETURNING id,status,driver,fare,actual_km,payment_status`,
       [req.params.id, driverName, fare]
     );
-    const balance = await client.query(`UPDATE drivers SET wallet_balance=wallet_balance-1,updated_at=NOW() WHERE id=$1 RETURNING wallet_balance`, [account.rows[0].id]);
-    await client.query(`INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)`, [account.rows[0].id, req.params.id]);
     await client.query('COMMIT');
-    res.json({ ...updated.rows[0], deducted: 1, wallet_balance: balance.rows[0].wallet_balance });
+    res.json({ ...updated.rows[0], deducted: 0, wallet_deducted: 0 });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error(err);
@@ -451,7 +446,7 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
 
 app.post('/api/orders/:id/reject', requireDriver, async (req, res) => {
   const city = req.body?.city;
-  if (!/^\\d+$/.test(req.params.id) || !cities.has(city)) {
+  if (!/^\d+$/.test(req.params.id) || !cities.has(city)) {
     return res.status(400).json({ error: 'Solicitud o ciudad no válida.' });
   }
   const allowedServices = req.driverAccount.service_types || [];
@@ -472,6 +467,30 @@ app.post('/api/orders/:id/reject', requireDriver, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudo rechazar la solicitud.' });
+  }
+});
+
+
+app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
+  const driverName = (req.get('x-driver-name') || '').trim();
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0,300) : '';
+  if (!validOrderId(req.params.id) || !driverName) return res.status(400).json({ error: 'Solicitud o conductor no válido.' });
+  if (!reason) return res.status(400).json({ error: 'Indica el motivo de la cancelación.' });
+  try {
+    const result = await pool.query(
+      `UPDATE orders
+       SET status='Cancelado', cancelled_at=NOW(), cancellation_reason=$3
+       WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
+       RETURNING id,service,status,driver,cancelled_at,cancellation_reason`,
+      [req.params.id, driverName, reason]
+    );
+    if (!result.rowCount) return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' });
+    await pool.query('DELETE FROM order_locations WHERE order_id=$1', [req.params.id]);
+    // Cancelar no genera cobros, descuentos ni movimientos en el saldo del conductor.
+    res.json({ ...result.rows[0], wallet_deducted: 0 });
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo cancelar el servicio.' });
   }
 });
 
@@ -707,6 +726,20 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudieron cargar los pedidos.' });
+  }
+});
+
+
+app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+  if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
+  try {
+    const result = await pool.query('DELETE FROM orders WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
+    // Los mensajes y ubicaciones se eliminan por cascada; los movimientos contables conservan su registro.
+    res.json({ id: result.rows[0].id, deleted: true });
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo eliminar el pedido.' });
   }
 });
 
