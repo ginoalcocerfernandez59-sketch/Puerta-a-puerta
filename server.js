@@ -79,7 +79,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
-  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rating_sum INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS average_rating NUMERIC(3,2) NOT NULL DEFAULT 5.00`);
   await pool.query(`CREATE TABLE IF NOT EXISTS passenger_sanctions (phone TEXT PRIMARY KEY, false_reports INTEGER NOT NULL DEFAULT 0, blocks_count INTEGER NOT NULL DEFAULT 0, blocked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_rejected_orders (order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(order_id,driver_id))`);
   await pool.query(`
@@ -453,15 +453,23 @@ app.post('/api/orders/:id/rating', async (req,res) => {
   const rating=Number(req.body?.rating);
   const comment=typeof req.body?.comment==='string'?req.body.comment.trim().slice(0,500):'';
   if(!validOrderId(req.params.id)||!phone||!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({error:'Selecciona una valoración de 1 a 5 estrellas.'});
+  const client=await pool.connect();
   try{
-    const result=await pool.query("UPDATE orders SET passenger_rating=$1,passenger_rating_comment=$2,passenger_rated_at=NOW() WHERE id=$3 AND phone=$4 AND status='Completado' AND passenger_rating IS NULL RETURNING id,passenger_rating,passenger_rating_comment,passenger_rated_at",[rating,comment,req.params.id,phone]);
-    if(!result.rowCount){
+    await client.query('BEGIN');
+    const order=await client.query("UPDATE orders SET passenger_rating=$1,passenger_rating_comment=$2,passenger_rated_at=NOW() WHERE id=$3 AND phone=$4 AND status='Completado' AND passenger_rating IS NULL RETURNING id,driver,passenger_rating,passenger_rating_comment,passenger_rated_at",[rating,comment,req.params.id,phone]);
+    if(!order.rowCount){
+      await client.query('ROLLBACK');
       const existing=await pool.query("SELECT passenger_rating FROM orders WHERE id=$1 AND phone=$2 AND status='Completado'",[req.params.id,phone]);
       if(existing.rowCount&&existing.rows[0].passenger_rating!=null)return res.status(409).json({error:'Este viaje ya fue valorado. ¡Gracias!'});
       return res.status(403).json({error:'No se pudo guardar la valoración de este viaje.'});
     }
-    res.json(result.rows[0]);
-  }catch(err){console.error('Valoración del pasajero:',err);res.status(503).json({error:'No se pudo guardar tu valoración. Intenta nuevamente.'});}
+    const scoreDelta=rating===5?3:rating===4?2:rating===3?0:rating===2?-2:-3;
+    const driver=await client.query("UPDATE drivers SET rating_sum=rating_sum+$1,rating_count=rating_count+1,average_rating=ROUND(((rating_sum+$1)::numeric/(rating_count+1)),2),priority_score=GREATEST(0,LEAST(1000,priority_score+$2)),updated_at=NOW() WHERE LOWER(name)=LOWER($3) RETURNING priority_score,average_rating,rating_count",[rating,scoreDelta,order.rows[0].driver]);
+    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'No se encontró el conductor para actualizar su puntaje.'});}
+    await client.query('COMMIT');
+    res.json({...order.rows[0],priority_score:driver.rows[0].priority_score,average_rating:Number(driver.rows[0].average_rating),rating_count:driver.rows[0].rating_count,priority_change:scoreDelta});
+  }catch(err){await client.query('ROLLBACK');console.error('Valoración del pasajero:',err);res.status(503).json({error:'No se pudo guardar tu valoración. Intenta nuevamente.'});}
+  finally{client.release();}
 });
 
 app.get('/api/orders/:id/messages', async (req, res) => {
@@ -803,8 +811,8 @@ app.post('/api/driver/preferences', requireDriver, async (req,res) => {
 
 app.get('/api/driver/access', requireDriver, async (req,res) => {
   try {
-    const result = await pool.query('SELECT wallet_balance,priority_score,completed_trips,rejected_requests FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
-    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),recharge_share:0.10,driver_share:0.90});
+    const result = await pool.query('SELECT wallet_balance,priority_score,completed_trips,rejected_requests,average_rating,rating_count FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
+    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),average_rating:Number(result.rows[0]?.average_rating || 5),rating_count:Number(result.rows[0]?.rating_count || 0),recharge_share:0.10,driver_share:0.90});
   } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el saldo.'}); }
 });
 
