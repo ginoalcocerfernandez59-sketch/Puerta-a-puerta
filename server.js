@@ -54,7 +54,7 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -278,7 +278,7 @@ app.get('/api/orders', async (req, res) => {
     add('phone = ?', phone);
     const result = await pool.query(
       'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE ' +
-      where.join(' AND ') + ' ORDER BY created_at DESC LIMIT 50', values
+      where.join(' AND ') + " AND (status <> 'Completado' OR COALESCE(completed_at, created_at) >= NOW() - INTERVAL '24 hours') AND (status <> 'Cancelado' OR COALESCE(cancelled_at, created_at) >= NOW() - INTERVAL '2 hours') ORDER BY created_at DESC LIMIT 50", values
     );
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudieron consultar los pedidos.' }); }
@@ -366,7 +366,7 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'Indica un monto válido para el servicio.'});}
     }
     const updated = await client.query(
-      `UPDATE orders SET status='Completado', fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
+      `UPDATE orders SET status='Completado', completed_at=NOW(), fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
        WHERE id=$1 AND driver=$2
        RETURNING id,status,driver,fare,actual_km,payment_status`,
       [req.params.id, driverName, fare]
