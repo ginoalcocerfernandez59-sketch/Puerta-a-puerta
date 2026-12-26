@@ -256,6 +256,23 @@ app.post('/api/orders', async (req, res) => {
   }
 });
 
+
+app.post('/api/orders/:id/cancel-passenger', async (req, res) => {
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.replace(/\\D/g, '') : '';
+  if (!validOrderId(req.params.id) || !phone) return res.status(400).json({ error: 'Número de pedido o teléfono no válido.' });
+  try {
+    const result = await pool.query(
+      "UPDATE orders SET status='Cancelado por pasajero' WHERE id=$1 AND regexp_replace(phone, '[^0-9]', '', 'g')=$2 AND status='Pendiente' RETURNING id,status",
+      [req.params.id, phone]
+    );
+    if (!result.rowCount) return res.status(409).json({ error: 'Este pedido ya no está pendiente o los datos no coinciden. Si el conductor ya lo aceptó, comunícate con él.' });
+    res.json({ id: result.rows[0].id, status: result.rows[0].status, cancelled: true });
+  } catch (err) {
+    console.error('Cancelación por pasajero:', err);
+    res.status(503).json({ error: 'No se pudo cancelar el pedido. Intenta nuevamente.' });
+  }
+});
+
 app.get('/api/orders', async (req, res) => {
   try {
     const driverName = (req.get('x-driver-name') || '').trim();
