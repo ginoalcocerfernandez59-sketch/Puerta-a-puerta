@@ -5,7 +5,8 @@
 <meta name="theme-color" content="#08734e"><meta name="description" content="Central Riberalta: solicita Taxi Auto, Taxi Moto o Delivery."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./logo.svg?v=central-logo-20261226b" type="image/svg+xml"><link rel="apple-touch-icon" href="./logo.svg?v=central-logo-20261226b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Central Riberalta"><title>CENTRAL RIBERALTA</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f1f6f3;color:#173b2d}header{background:#08734e;color:white;padding:14px;display:flex;gap:12px;align-items:center}header .brand{width:104px;height:104px;object-fit:contain;background:#fff;border-radius:18px;padding:3px;flex-shrink:0}header b{font-size:21px}main{max-width:850px;margin:auto;padding:12px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px;background:#dcebe3;color:#15543c;font-weight:700;flex:1;margin:4px 0;min-height:44px}.active,.primary{background:#08734e;color:white}.card{background:white;padding:14px;border-radius:15px;margin:12px 0;box-shadow:0 2px 10px #173b2d0d}#map,#driverMap{height:48vh;min-height:300px;border-radius:12px;z-index:1}.hint{font-size:13px;color:#557064}.hidden{display:none!important}.status{padding:10px;background:#f5faf7;border-radius:10px;margin-top:8px;overflow-wrap:anywhere}.field{width:100%;padding:12px;border:1px solid #cbdcd2;border-radius:10px;margin:5px 0 10px;font:inherit}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#e5f2eb;font-size:12px;font-weight:700}.order{border:1px solid #dcebe3;border-radius:12px;padding:10px;margin:8px 0}.small{font-size:13px}#wallet{background:#e7f5ec;border:2px solid #08734e;border-radius:16px;padding:18px 16px;margin:14px 0;color:#124b34;font-size:15px;font-weight:700;line-height:1.5;box-shadow:0 3px 12px #08734e18}#wallet .wallet-label{display:block;font-size:13px;letter-spacing:1px;color:#376b54;font-weight:900}#wallet .wallet-amount{display:block;font-size:clamp(30px,8vw,42px);line-height:1.15;font-weight:900;color:#08734e;margin:5px 0 8px;font-variant-numeric:tabular-nums}#wallet .wallet-note{display:block;font-size:13px;font-weight:600;color:#315b48}.maplabel{font-weight:700;margin:8px 0}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f1f6f3;color:#173b2d}header{background:#08734e;color:white;padding:14px;display:flex;gap:12px;align-items:center}header .brand{width:104px;height:104px;object-fit:contain;background:#fff;border-radius:18px;padding:3px;flex-shrink:0}header b{font-size:21px}main{max-width:850px;margin:auto;padding:12px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px;background:#dcebe3;color:#15543c;font-weight:700;flex:1;margin:4px 0;min-height:44px}.active,.primary{background:#08734e;color:white}.card{background:white;padding:14px;border-radius:15px;margin:12px 0;box-shadow:0 2px 10px #173b2d0d}#map,#driverMap{height:48vh;min-height:300px;border-radius:12px;z-index:1}.hint{font-size:13px;color:#557064}.hidden{display:none!important}.status{padding:10px;background:#f5faf7;border-radius:10px;margin-top:8px;overflow-wrap:anywhere}.field{width:100%;padding:12px;border:1px solid #cbdcd2;border-radius:10px;margin:5px 0 10px;font:inherit}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#e5f2eb;font-size:12px;font-weight:700}.order{border:1px solid #dcebe3;border-radius:12px;padding:10px;margin:8px 0}
+.incoming-order{border:2px solid #08734e;background:#f5fbf7;padding:14px;margin:12px 0;box-shadow:0 4px 14px #08734e18}.incoming-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.incoming-kind{font-size:18px;font-weight:900;color:#075b3d}.incoming-fare{font-size:22px;font-weight:900;color:#08734e;margin:10px 0}.incoming-actions{display:flex;gap:8px;margin-top:12px}.incoming-actions button{min-width:0}.reject-button{background:#fbe8e8;color:#9b2424}.incoming-label{font-size:12px;font-weight:900;letter-spacing:.5px;color:#426a58}.small{font-size:13px}#wallet{background:#e7f5ec;border:2px solid #08734e;border-radius:16px;padding:18px 16px;margin:14px 0;color:#124b34;font-size:15px;font-weight:700;line-height:1.5;box-shadow:0 3px 12px #08734e18}#wallet .wallet-label{display:block;font-size:13px;letter-spacing:1px;color:#376b54;font-weight:900}#wallet .wallet-amount{display:block;font-size:clamp(30px,8vw,42px);line-height:1.15;font-weight:900;color:#08734e;margin:5px 0 8px;font-variant-numeric:tabular-nums}#wallet .wallet-note{display:block;font-size:13px;font-weight:600;color:#315b48}.maplabel{font-weight:700;margin:8px 0}
 #startupSplash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;background:linear-gradient(145deg,#08734e,#075b9b);color:#fff;text-align:center;transition:opacity .45s ease,visibility .45s ease}#startupSplash img{width:min(76vw,340px);height:min(76vw,340px);object-fit:contain;background:#fff;border:7px solid #fff;border-radius:50%;box-shadow:0 12px 38px #001d2c66}#startupSplash strong{font-size:clamp(25px,7vw,38px);font-weight:900;letter-spacing:.5px}#startupSplash span{font-size:15px;font-weight:700;letter-spacing:2px}#startupSplash.done{opacity:0;visibility:hidden;pointer-events:none}@media(prefers-reduced-motion:reduce){#startupSplash{transition:none}}</style></head>
 <body>
 <div id="startupSplash" role="status" aria-label="Iniciando Central Riberalta"><img src="./logo.svg?v=central-logo-20261226b" alt="Logo CENTRAL RIBERALTA"><strong>CENTRAL RIBERALTA</strong><span>TAXI · DELIVERY · RIBERALTA - BENI</span></div><script>(function(){var splash=document.getElementById('startupSplash');window.setTimeout(function(){if(splash){splash.classList.add('done');window.setTimeout(function(){splash.remove()},500)}},2200)})();</script>
@@ -57,7 +58,7 @@
 <script>
 const API='https://puerta-a-puerta-nsev.onrender.com/api',CITY_CENTERS={'Riberalta':[-11.006,-66.073],'Guayaramerín':[-10.823,-65.358],'Trinidad':[-14.833,-64.900]},TILES='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 let origin=null,destination=null,originMarker=null,destMarker=null,customerLine=null,driverWatch=null,gpsReady=false,driverMarker=null,driverLine=null,driverStops=[],activeOrder=null,customerTimer=null,driverTimer=null,lastPhone='',seenOrderIds=new Set(),lastCustomerStatus='',lastDriverPosition=null,customerDriverMarker=null,customerLiveLine=null,customerTrailLine=null,customerTrail=[],lastRouteFetch=0,quoteTimer=null,latestQuote=null;
-let audioCtx=null;function alertTone(kind='new'){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')audioCtx.resume();const seq=kind==='new'?[660,880,990]:[740,990];seq.forEach((hz,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=hz;g.gain.setValueAtTime(.0001,audioCtx.currentTime+i*.17);g.gain.exponentialRampToValueAtTime(.18,audioCtx.currentTime+i*.17+.025);g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+i*.17+.14);o.connect(g);g.connect(audioCtx.destination);o.start(audioCtx.currentTime+i*.17);o.stop(audioCtx.currentTime+i*.17+.15)})}catch(e){}}
+let audioCtx=null;function alertTone(kind='new'){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')audioCtx.resume();const seq=kind==='new'?[880,660,990,740,1040]:[740,990];seq.forEach((hz,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='square';o.frequency.value=hz;const t=audioCtx.currentTime+i*.22;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.22,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.18);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+.19)})}catch(e){}}
 const map=L.map('map').setView(CITY_CENTERS.Riberalta,14),driverMap=L.map('driverMap').setView(CITY_CENTERS.Riberalta,14);
 [map,driverMap].forEach(m=>L.tileLayer(TILES,{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m));
 const $=id=>document.getElementById(id);
@@ -97,7 +98,68 @@ async function createDriver(){const name=$('newDriverName').value.trim();if(!nam
 function renderWallet(balance){const amount=$('wallet').querySelector('.wallet-amount');if(amount)amount.textContent='Bs '+Number(balance).toFixed(2).replace('.',',');}
 async function refreshWallet(){if(!$('driverName').value.trim()||!$('driverKey').value.trim())return;try{const w=await api('/driver/access',{headers:driverHeaders()});renderWallet(w.wallet_balance);$('wallet').querySelector('.wallet-note').textContent='Se descuenta Bs 1 por cada servicio completado. El 90% de cada recarga se acredita a tu saldo.';}catch(e){const amount=$('wallet').querySelector('.wallet-amount');if(amount)amount.textContent='No disponible';$('wallet').querySelector('.wallet-note').textContent='No se pudo consultar el saldo: '+e.message;}}
 function syncDriverServiceOptions(){const vehicle=$('driverVehicle').value;document.querySelectorAll('input[name="driverService"]').forEach(el=>{const allowed=el.value==='Delivery'||(el.value==='Taxi Auto'&&vehicle==='Automóvil')||(el.value==='Taxi Moto'&&vehicle==='Moto');el.disabled=!allowed;if(!allowed)el.checked=false;});}
-async function loadOrders(){if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor.');if(!$('driverKey').value.trim())return message('ds','Ingresa el código único autorizado del conductor.');const selectedServices=[...document.querySelectorAll('input[name="driverService"]:checked')].map(x=>x.value);if(!selectedServices.length)return message('ds','Selecciona al menos un servicio: Taxi Auto, Taxi Moto o Delivery.');localStorage.setItem('central-driver-name',$('driverName').value.trim());try{await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});localStorage.setItem('central-driver-name',$('driverName').value.trim());localStorage.setItem('central-driver-key',$('driverKey').value.trim());localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));}catch(e){if(/código|desactivad|no válido/i.test(e.message)){localStorage.removeItem('central-driver-key');$('driverKey').value='';}return message('ds','No se pudieron validar tus datos o guardar tus servicios: '+e.message)}try{await refreshWallet();refreshRechargeStatus();}catch(e){}if(!activeOrder){try{const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');if(saved&&saved.driver===$('driverName').value.trim()){activeOrder=saved;showDriverRoute(saved);startGPS()}}catch{}}try{const rows=await api('/orders?city='+encodeURIComponent($('driverCity').value)+'&status=Pendiente',{headers:driverHeaders()});$('orders').innerHTML='';if(!rows.length)$('orders').textContent='No hay solicitudes pendientes.';rows.forEach(o=>{if(!seenOrderIds.has(String(o.id))){if(seenOrderIds.size)alertTone('new');seenOrderIds.add(String(o.id))}const el=document.createElement('div');el.className='order';const title=document.createElement('b');title.textContent='#'+o.id+' · '+o.service;const info=document.createElement('p');info.className='small';info.textContent=o.customer+' · '+o.phone+' | Recoge: '+o.pickup+' | Destino: '+o.destination;const btn=document.createElement('button');btn.className='primary';btn.textContent=o.status==='Pendiente'?'Aceptar solicitud':'Retomar servicio';btn.onclick=()=>o.status==='Pendiente'?accept(o):resume(o);el.append(title,info,btn);$('orders').append(el)});message('ds','Conectado. Solicitudes: '+rows.length)}catch(e){message('ds','No se pudo conectar: '+e.message)}}
+async function loadOrders(){
+ if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor.');
+ if(!$('driverKey').value.trim())return message('ds','Ingresa tu código único autorizado del conductor.');
+ const selectedServices=[...document.querySelectorAll('input[name="driverService"]:checked')].map(x=>x.value);
+ if(!selectedServices.length)return message('ds','Selecciona al menos un servicio: Taxi Auto, Taxi Moto o Delivery.');
+ localStorage.setItem('central-driver-name',$('driverName').value.trim());
+ try{
+  await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});
+  localStorage.setItem('central-driver-key',$('driverKey').value.trim());
+  localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);
+  localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
+ }catch(e){
+  if(/código|desactivad|no válido/i.test(e.message)){localStorage.removeItem('central-driver-key');$('driverKey').value='';}
+  return message('ds','No se pudieron validar tus datos o guardar tus servicios: '+e.message);
+ }
+ try{await refreshWallet();refreshRechargeStatus();}catch(e){}
+ if(!activeOrder){try{const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');if(saved&&saved.driver===$('driverName').value.trim()){activeOrder=saved;showDriverRoute(saved);startGPS();}}catch{}}
+ try{
+  const rows=await api('/orders?city='+encodeURIComponent($('driverCity').value)+'&status=Pendiente',{headers:driverHeaders()});
+  const pending=rows.filter(o=>o.status==='Pendiente');
+  const fresh=pending.filter(o=>!seenOrderIds.has(String(o.id)));
+  pending.forEach(o=>seenOrderIds.add(String(o.id)));
+  if(fresh.length){alertTone('new');if(navigator.vibrate)navigator.vibrate([350,150,350,150,650]);}
+  $('orders').innerHTML='';
+  if(!rows.length){$('orders').textContent='No hay solicitudes pendientes.';}
+  rows.forEach(o=>{
+   const el=document.createElement('div');
+   el.className=o.status==='Pendiente'?'order incoming-order':'order';
+   const head=document.createElement('div');head.className='incoming-head';
+   const title=document.createElement('div');title.className='incoming-kind';
+   const serviceLabel=o.service==='Delivery'?'SOLICITUD DE DELIVERY':o.service==='Taxi Moto'?'SOLICITUD DE TAXI MOTO':'SOLICITUD DE TAXI AUTO';
+   title.textContent=serviceLabel;
+   const state=document.createElement('span');state.className='pill';state.textContent=o.status==='Pendiente'?'NUEVA SOLICITUD':o.status.toUpperCase();
+   head.append(title,state);
+   const fare=document.createElement('div');fare.className='incoming-fare';
+   const amount=o.estimated_fare??o.fare;
+   fare.textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';
+   const info=document.createElement('p');info.className='small';
+   info.textContent='Pasajero: '+o.customer+' · Teléfono: '+o.phone+'\nRecogida: '+o.pickup+'\nDestino: '+o.destination;
+   el.append(head,fare,info);
+   if(o.status==='Pendiente'){
+    const actions=document.createElement('div');actions.className='incoming-actions';
+    const yes=document.createElement('button');yes.className='primary';yes.textContent='ACEPTAR SOLICITUD';yes.onclick=()=>accept(o);
+    const no=document.createElement('button');no.className='reject-button';no.textContent='RECHAZAR SOLICITUD';no.onclick=()=>rejectOrder(o);
+    actions.append(yes,no);el.append(actions);
+   }else{
+    const resumeBtn=document.createElement('button');resumeBtn.className='primary';resumeBtn.textContent='RETOMAR SERVICIO';resumeBtn.onclick=()=>resume(o);el.append(resumeBtn);
+   }
+   $('orders').append(el);
+  });
+  message('ds','Conectado. Solicitudes nuevas: '+pending.length);
+ }catch(e){message('ds','No se pudo conectar: '+e.message);}
+}
+async function rejectOrder(o){
+ if(!confirm('¿Rechazar esta solicitud de '+(o.service==='Delivery'?'DELIVERY':'TAXI')+'?'))return;
+ try{
+  await api('/orders/'+o.id+'/reject',{method:'POST',headers:driverHeaders(),body:JSON.stringify({city:o.city||$('driverCity').value})});
+  seenOrderIds.add(String(o.id));
+  message('ds','Solicitud #'+o.id+' rechazada.');
+  await loadOrders();
+ }catch(e){message('ds','No se pudo rechazar la solicitud: '+e.message);}
+}
 function resume(o){activeOrder=o;localStorage.setItem('central-active-driver-order',JSON.stringify(o));showDriverRoute(o);message('ds','Servicio #'+o.id+' retomado. Comprueba que el GPS esté activo.');startGPS()}
 async function accept(o){try{const v=await api('/orders/'+o.id+'/accept',{method:'POST',headers:driverHeaders(),body:JSON.stringify({driver:$('driverName').value.trim(),vehicle_type:$('driverVehicle').value,service:o.service,city:o.city||$('driverCity').value})});activeOrder={...o,...v};localStorage.setItem('central-active-driver-order',JSON.stringify(activeOrder));showDriverRoute(o);message('ds','Aceptaste la solicitud #'+o.id+'. Autoriza el GPS para que el pasajero vea tu recorrido.');startGPS();await loadOrders()}catch(e){message('ds','No se pudo aceptar: '+e.message)}}
 function parseCoord(s){const m=String(s||'').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?[Number(m[1]),Number(m[2])]:null}
@@ -116,6 +178,6 @@ $('customerCity').value=localStorage.getItem('central-customer-city')||'Riberalt
 $('customerCity').addEventListener('change',changeCustomerCity);$('driverCity').addEventListener('change',changeDriverCity);
 $('customerMapCity').textContent=$('customerCity').value;$('driverMapCity').textContent=$('driverCity').value;
 map.setView(cityCenter($('customerCity').value),14);driverMap.setView(cityCenter($('driverCity').value),14);
-setInterval(()=>{if(!$('d').classList.contains('hidden')&&$('driverName').value.trim())loadOrders()},12000);
+setInterval(()=>{if(!$('d').classList.contains('hidden')&&$('driverName').value.trim())loadOrders()},5000);
 const saved=localStorage.getItem('central-phone');if(saved)$('phone').value=saved;const savedDriver=localStorage.getItem('central-driver-name');if(savedDriver)$('driverName').value=savedDriver;const savedDriverKey=localStorage.getItem('central-driver-key');if(savedDriverKey)$('driverKey').value=savedDriverKey;const savedVehicle=localStorage.getItem('central-driver-vehicle');if(savedVehicle)$('driverVehicle').value=savedVehicle;try{const savedServices=JSON.parse(localStorage.getItem('central-driver-services')||'[]');document.querySelectorAll('input[name="driverService"]').forEach(el=>el.checked=savedServices.includes(el.value));}catch{}syncDriverServiceOptions();const savedOrder=localStorage.getItem('central-active-order');if(saved&&savedOrder){$('tracking').classList.remove('hidden');watchCustomer(savedOrder,saved)}
 </script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}))}</script></body></html>
