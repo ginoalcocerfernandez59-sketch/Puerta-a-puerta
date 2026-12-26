@@ -504,7 +504,7 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
       driverPenalty = penalty.rows[0] || null;
     }
     // Sanción escalonada al pasajero cuando el conductor reporta explícitamente pedido falso/no-show.
-    const falseRequest = /(pedido\\s*falso|solicitud\\s*falsa|pasajero\\s*no\\s*aparece|no\\s*se\\s*present[oó]|pasajero\\s*no\\s*lleg[oó])/i.test(reason);
+    const falseRequest = /(pedido\s*falso|solicitud\s*falsa|pasajero\s*no\s*aparece|no\s*se\s*present[oó]|pasajero\s*no\s*lleg[oó])/i.test(reason);
     let passengerPenalty = null;
     if (falseRequest) {
       const p = await pool.query(`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
