@@ -270,67 +270,6 @@ app.get('/api/orders', async (req, res) => {
         values.push(account.vehicle_type);
         where.push("(service = 'Delivery' OR (service = 'Taxi Auto' AND $" + values.length + " = 'Automóvil') OR (service = 'Taxi Moto' AND $" + values.length + " = 'Moto'))");
       }
-      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
-      if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
-      if (status === 'Pendiente') {
-        const driverName = (req.get('x-driver-name') || '').trim();
-        if (!driverName) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
-        values.push(driverName);
-        where.push("(status = 'Pendiente' OR driver = $" + values.length + ")");
-      } else if (status) {
-        values.push(String(status));
-        where.push('status = $' + values.length);
-      }
-      const result = await pool.query(
-        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
-        (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
-        values
-      );
-      return res.json(result.rows);
-    }
-    const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
-    if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
-    const result = await pool.query(
-      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
-      [phone]
-    );
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(503).json({ error: 'No se pudieron consultar los pedidos.' });
-  }
-});
-      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
-      if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
-      if (status === 'Pendiente') {
-        const driverName = (req.get('x-driver-name') || '').trim();
-        if (!driverName) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
-        values.push(driverName);
-        where.push("(status = 'Pendiente' OR driver = $" + values.length + ")");
-      } else if (status) {
-        values.push(String(status));
-        where.push('status = $' + values.length);
-      }
-      const result = await pool.query(
-        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
-        (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
-        values
-      );
-      return res.json(result.rows);
-    }
-    const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
-    if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
-    const result = await pool.query(
-      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
-      [phone]
-    );
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(503).json({ error: 'No se pudieron consultar los pedidos.' });
-  }
-});
-
 
 function validOrderId(id) { return /^\d+$/.test(id); }
 
