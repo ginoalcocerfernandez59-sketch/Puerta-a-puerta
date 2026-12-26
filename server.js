@@ -74,6 +74,8 @@ async function initDb() {
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallet_transactions (
       id BIGSERIAL PRIMARY KEY,
@@ -146,7 +148,7 @@ async function findDriverAccount(name, code) {
   const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
   // Comparar nombres sin distinguir tildes (Fernandez/Fernández).
   const result = await pool.query(
-    `SELECT id,name,active,paid_until,wallet_balance
+    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types
      FROM drivers
      WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
            LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
@@ -257,6 +259,40 @@ app.get('/api/orders', async (req, res) => {
       if (city && !cities.has(city)) return res.status(400).json({ error: 'Filtro de ciudad no válido.' });
       const where = [];
       const values = [];
+      const account = await findDriverAccount(req.get('x-driver-name'), req.get('x-driver-key'));
+      if (account && (!account.service_types || !account.service_types.length || !account.vehicle_type)) return res.status(403).json({error:'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.'});
+      if (account) { values.push(account.service_types); where.push('service = ANY(
+      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
+      if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
+      if (status === 'Pendiente') {
+        const driverName = (req.get('x-driver-name') || '').trim();
+        if (!driverName) return res.status(400).json({ error: 'Indica tu nombre de conductor.' });
+        values.push(driverName);
+        where.push("(status = 'Pendiente' OR driver = $" + values.length + ")");
+      } else if (status) {
+        values.push(String(status));
+        where.push('status = $' + values.length);
+      }
+      const result = await pool.query(
+        'SELECT id,service,city,customer,phone,pickup,destination,details,status,driver,vehicle_type,fare,estimated_km,estimated_fare,actual_km,commission_amount,created_at FROM orders ' +
+        (where.length ? 'WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT 300',
+        values
+      );
+      return res.json(result.rows);
+    }
+    const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
+    if (!phone) return res.status(401).json({ error: 'Ingresa la clave de conductor o tu teléfono para consultar el estado.' });
+    const result = await pool.query(
+      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE phone=$1 ORDER BY created_at DESC LIMIT 50',
+      [phone]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudieron consultar los pedidos.' });
+  }
+});
+ + values.length + '::text[])'); values.push(account.vehicle_type); where.push("(service = 'Delivery' OR (service = 'Taxi Auto' AND $" + values.length + " = 'Automóvil') OR (service = 'Taxi Moto' AND $" + values.length + " = 'Moto'))"); }
       if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
       if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
       if (status === 'Pendiente') {
@@ -425,6 +461,7 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   const { driver, vehicle_type, service, city } = req.body || {};
   if (typeof driver !== 'string' || !driver.trim()) return res.status(400).json({ error: 'Indica el nombre del conductor.' });
   if (!['Automóvil','Moto'].includes(vehicle_type)) return res.status(400).json({ error: 'Selecciona si conduces Automóvil o Moto.' });
+  if (!req.driverAccount.service_types?.includes(service) || req.driverAccount.vehicle_type !== vehicle_type) return res.status(403).json({error:'Este servicio no coincide con los servicios y vehículo que registraste.'});
   if (!services.has(service)) return res.status(400).json({ error: 'Selecciona el tipo de servicio que vas a aceptar.' });
   if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona una ciudad válida.' });
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
@@ -602,6 +639,20 @@ app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
     if (!result.rowCount) return res.status(404).json({ error: 'Conductor no encontrado.' });
     res.json(result.rows[0]);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cambiar el estado.' }); }
+});
+
+app.post('/api/driver/preferences', requireDriver, async (req,res) => {
+  const vehicle = req.body?.vehicle_type;
+  const selected = req.body?.service_types;
+  if (!['Automóvil','Moto'].includes(vehicle)) return res.status(400).json({error:'Selecciona Automóvil o Moto.'});
+  if (!Array.isArray(selected) || selected.length < 1 || selected.length > 3 || selected.some(x=>!services.has(x)) || new Set(selected).size!==selected.length) return res.status(400).json({error:'Selecciona al menos un servicio válido.'});
+  if (selected.includes('Taxi Auto') && vehicle !== 'Automóvil') return res.status(400).json({error:'Para Taxi Auto debes seleccionar Automóvil.'});
+  if (selected.includes('Taxi Moto') && vehicle !== 'Moto') return res.status(400).json({error:'Para Taxi Moto debes seleccionar Moto.'});
+  try {
+    const result = await pool.query('UPDATE drivers SET vehicle_type=$1, service_types=$2, updated_at=NOW() WHERE id=$3 RETURNING name,vehicle_type,service_types', [vehicle, selected, req.driverAccount.id]);
+    if (!result.rowCount) return res.status(404).json({error:'No se encontró tu cuenta de conductor.'});
+    res.json(result.rows[0]);
+  } catch(err) { console.error(err); res.status(503).json({error:'No se pudieron guardar tus servicios.'}); }
 });
 
 app.get('/api/driver/access', requireDriver, async (req,res) => {
