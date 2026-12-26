@@ -1,4 +1,4 @@
-const CACHE='central-riberalta-v9';
+const CACHE='central-riberalta-v10';
 const CORE=['./','./index.html','./manifest.webmanifest','./icon.svg','./logo.svg?v=central-logo-20261226b'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
