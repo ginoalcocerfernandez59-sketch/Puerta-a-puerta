@@ -366,7 +366,7 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       [req.params.id, driverName, fare]
     );
     const balance = await client.query(`UPDATE drivers SET wallet_balance=wallet_balance-1,updated_at=NOW() WHERE id=$1 RETURNING wallet_balance`, [account.rows[0].id]);
-    await client.query(`INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,0,-1)`, [account.rows[0].id, req.params.id]);
+    await client.query(`INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)`, [account.rows[0].id, req.params.id]);
     await client.query('COMMIT');
     res.json({ ...updated.rows[0], deducted: 1, wallet_balance: balance.rows[0].wallet_balance });
   } catch (err) {
@@ -513,7 +513,7 @@ app.post('/api/admin/recharge-requests/:id/approve', requireOwner, async (req,re
     if(!request.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Comprobante no encontrado.'});}
     const r=request.rows[0];
     if(r.status!=='Pendiente'){await client.query('ROLLBACK');return res.status(409).json({error:'Esta recarga ya fue revisada.'});}
-    const driver=await client.query('SELECT id,wallet_balance FROM drivers WHERE id=$1 AND active=TRUE FOR UPDATE',[r.driver_id]);
+    const driver=await client.query('SELECT id,wallet_balance FROM drivers WHERE id=$1 FOR UPDATE',[r.driver_id]);
     if(!driver.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'La cuenta del conductor no está activa.'});}
     const amount=Number(r.amount),central=Math.round(amount*10)/100,credit=Math.round(amount*90)/100;
     const balance=await client.query('UPDATE drivers SET wallet_balance=wallet_balance+$1,updated_at=NOW() WHERE id=$2 RETURNING wallet_balance',[credit,r.driver_id]);
