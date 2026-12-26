@@ -98,6 +98,7 @@ async function createDriver(){const name=$('newDriverName').value.trim();if(!nam
 function renderWallet(balance){const amount=$('wallet').querySelector('.wallet-amount');if(amount)amount.textContent='Bs '+Number(balance).toFixed(2).replace('.',',');}
 async function refreshWallet(){if(!$('driverName').value.trim()||!$('driverKey').value.trim())return;try{const w=await api('/driver/access',{headers:driverHeaders()});renderWallet(w.wallet_balance);$('wallet').querySelector('.wallet-note').textContent='Se descuenta Bs 1 por cada servicio completado. El 90% de cada recarga se acredita a tu saldo.';}catch(e){const amount=$('wallet').querySelector('.wallet-amount');if(amount)amount.textContent='No disponible';$('wallet').querySelector('.wallet-note').textContent='No se pudo consultar el saldo: '+e.message;}}
 function syncDriverServiceOptions(){const vehicle=$('driverVehicle').value;document.querySelectorAll('input[name="driverService"]').forEach(el=>{const allowed=el.value==='Delivery'||(el.value==='Taxi Auto'&&vehicle==='Automóvil')||(el.value==='Taxi Moto'&&vehicle==='Moto');el.disabled=!allowed;if(!allowed)el.checked=false;});}
+async function enableDriverPush(){try{if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Este navegador no admite notificaciones push.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Permite las notificaciones para recibir pedidos con la pantalla apagada.');const keyResult=await api('/push/public-key');const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(keyResult.publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(keyResult.publicKey.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('/driver/push-subscription',{method:'POST',headers:driverHeaders(),body:JSON.stringify({subscription:subscription.toJSON(),city:$('driverCity').value})});message('ds','Notificaciones activadas. Recibirás avisos de nuevas solicitudes aunque bloquees la pantalla.');}catch(e){message('ds','No se pudieron activar las notificaciones: '+e.message);}}
 async function loadOrders(){
  if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor.');
  if(!$('driverKey').value.trim())return message('ds','Ingresa tu código único autorizado del conductor.');
@@ -106,6 +107,7 @@ async function loadOrders(){
  localStorage.setItem('central-driver-name',$('driverName').value.trim());
  try{
   await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});
+  await enableDriverPush();
   localStorage.setItem('central-driver-key',$('driverKey').value.trim());
   localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);
   localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
