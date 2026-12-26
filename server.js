@@ -399,9 +399,8 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       fare=Number(req.body?.fare);
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'Indica un monto válido para el servicio.'});}
     }
-    const driverResult = await client.query('UPDATE drivers SET wallet_balance=wallet_balance-1, priority_score=LEAST(priority_score+2,1000), completed_trips=completed_trips+1, updated_at=NOW() WHERE LOWER(name)=LOWER($1) AND wallet_balance>=1 RETURNING id,wallet_balance,priority_score,completed_trips', [driverName]);
-    if (!driverResult.rowCount) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Saldo insuficiente para registrar el descuento de Bs 1 por viaje completado. Recarga tu saldo.' }); }
-    await client.query(`INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)`, [driverResult.rows[0].id, req.params.id]);
+    const driverResult = await client.query('UPDATE drivers SET priority_score=LEAST(priority_score+2,1000), completed_trips=completed_trips+1, updated_at=NOW() WHERE LOWER(name)=LOWER($1) RETURNING id,wallet_balance,priority_score,completed_trips', [driverName]);
+    if (!driverResult.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'No se encontró la cuenta del conductor.' }); }
     const updated = await client.query(
       `UPDATE orders SET status='Completado', completed_at=NOW(), fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
        WHERE id=$1 AND driver=$2
@@ -409,7 +408,7 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       [req.params.id, driverName, fare]
     );
     await client.query('COMMIT');
-    res.json({ ...updated.rows[0], deducted: 1, wallet_deducted: 1, wallet_balance: Number(driverResult.rows[0].wallet_balance), priority_score: driverResult.rows[0].priority_score, completed_trips: driverResult.rows[0].completed_trips });
+    res.json({ ...updated.rows[0], deducted: 0, wallet_deducted: 0, wallet_balance: Number(driverResult.rows[0].wallet_balance), priority_score: driverResult.rows[0].priority_score, completed_trips: driverResult.rows[0].completed_trips });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error(err);
@@ -438,12 +437,11 @@ app.post('/api/orders/:id/passenger-complete', async (req,res) => {
       fare=Number(order.fare??order.estimated_fare??req.body?.fare);
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'No hay una tarifa válida registrada. Solicita al conductor que confirme el monto.'});}
     }
-    const driver=await client.query('UPDATE drivers SET wallet_balance=wallet_balance-1,priority_score=LEAST(priority_score+2,1000),completed_trips=completed_trips+1,updated_at=NOW() WHERE LOWER(name)=LOWER($1) AND wallet_balance>=1 RETURNING id,wallet_balance,priority_score,completed_trips',[order.driver]);
-    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(402).json({error:'El conductor no tiene saldo suficiente para registrar el servicio. Comunícate con CENTRAL RIBERALTA.'});}
-    await client.query("INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)",[driver.rows[0].id,req.params.id]);
+    const driver=await client.query('UPDATE drivers SET priority_score=LEAST(priority_score+2,1000),completed_trips=completed_trips+1,updated_at=NOW() WHERE LOWER(name)=LOWER($1) RETURNING id,wallet_balance,priority_score,completed_trips',[order.driver]);
+    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'No se encontró la cuenta del conductor.'});}
     const updated=await client.query("UPDATE orders SET status='Completado',completed_at=NOW(),fare=$2,payment_status='Pendiente',commission_rate=0,commission_amount=0 WHERE id=$1 RETURNING id,status,driver,fare,actual_km,payment_status",[req.params.id,fare]);
     await client.query('COMMIT');
-    res.json({...updated.rows[0],deducted:1,wallet_deducted:1});
+    res.json({...updated.rows[0],deducted:0,wallet_deducted:0,wallet_balance:Number(driver.rows[0].wallet_balance),priority_score:driver.rows[0].priority_score,completed_trips:driver.rows[0].completed_trips});
   }catch(err){await client.query('ROLLBACK');console.error('Finalización por pasajero:',err);res.status(503).json({error:'No se pudo finalizar el servicio. Intenta nuevamente.'});}
   finally{client.release();}
 });
