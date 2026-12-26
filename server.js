@@ -57,7 +57,7 @@ async function initDb() {
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
   await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
@@ -310,7 +310,7 @@ app.get('/api/orders', async (req, res) => {
     if (!phone) return res.status(401).json({ error: 'Ingresa tu teléfono para consultar el estado de tus pedidos.' });
     add('phone = ?', phone);
     const result = await pool.query(
-      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,created_at FROM orders WHERE ' +
+      'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,passenger_rating,passenger_rating_comment,created_at FROM orders WHERE ' +
       where.join(' AND ') + " AND ((status = 'Completado' AND COALESCE(completed_at, created_at) >= NOW() - INTERVAL '24 hours') OR (status IN ('Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado') AND COALESCE(cancelled_at, created_at) >= NOW() - INTERVAL '2 hours') OR status NOT IN ('Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado')) ORDER BY created_at DESC LIMIT 50", values
     );
     res.json(result.rows);
@@ -379,7 +379,11 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const orderResult = await client.query(`SELECT id,driver,status,service,actual_km FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
+    const orderResult = await client.query(`SELECT id,driver,status,service,actual_km,estimated_km,fare FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
+    if (orderResult.rowCount && orderResult.rows[0].status === 'Completado') {
+      await client.query('COMMIT');
+      return res.json({ id: orderResult.rows[0].id, status: 'Completado', driver: driverName, fare: Number(orderResult.rows[0].fare || 0), already_completed: true });
+    }
     if (!orderResult.rowCount || !['Viaje en curso','Conductor llegó'].includes(orderResult.rows[0].status)) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'No puedes finalizar este servicio en su estado actual.' });
@@ -387,8 +391,8 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
     const order=orderResult.rows[0];
     let fare;
     if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
-      const km=Number(order.actual_km||0);
-      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'Todavía no hay distancia GPS registrada. Mantén el GPS activo durante el viaje antes de finalizar.'});}
+      const km=Number(order.actual_km||order.estimated_km||0);
+      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible. Activa el GPS o vuelve a calcular la ruta antes de finalizar.'});}
       const minimum=order.service==='Taxi Moto'?10:15, perKm=order.service==='Taxi Moto'?2:3;
       fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
     }else{
@@ -411,6 +415,53 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
     console.error(err);
     res.status(503).json({ error: 'No se pudo finalizar el servicio.' });
   } finally { client.release(); }
+});
+
+app.post('/api/orders/:id/passenger-complete', async (req,res) => {
+  const phone=typeof req.body?.phone==='string'?req.body.phone.trim():'';
+  if(!validOrderId(req.params.id)||!phone)return res.status(400).json({error:'Pedido o teléfono no válido.'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const found=await client.query('SELECT id,phone,driver,status,service,actual_km,estimated_km,estimated_fare,fare FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);
+    if(!found.rowCount||found.rows[0].phone!==phone){await client.query('ROLLBACK');return res.status(403).json({error:'No se encontró el pedido con ese teléfono.'});}
+    const order=found.rows[0];
+    if(order.status==='Completado'){await client.query('COMMIT');return res.json({id:order.id,status:'Completado',fare:Number(order.fare||0),already_completed:true});}
+    if(!['Viaje en curso','Conductor llegó'].includes(order.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Solo puedes finalizar cuando el servicio está en curso.'});}
+    let fare;
+    if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
+      const km=Number(order.actual_km||order.estimated_km||0);
+      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible para calcular el precio.'});}
+      const minimum=order.service==='Taxi Moto'?10:15,perKm=order.service==='Taxi Moto'?2:3;
+      fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
+    }else{
+      fare=Number(order.fare??order.estimated_fare??req.body?.fare);
+      if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'No hay una tarifa válida registrada. Solicita al conductor que confirme el monto.'});}
+    }
+    const driver=await client.query('UPDATE drivers SET wallet_balance=wallet_balance-1,priority_score=LEAST(priority_score+2,1000),completed_trips=completed_trips+1,updated_at=NOW() WHERE LOWER(name)=LOWER($1) AND wallet_balance>=1 RETURNING id,wallet_balance,priority_score,completed_trips',[order.driver]);
+    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(402).json({error:'El conductor no tiene saldo suficiente para registrar el servicio. Comunícate con CENTRAL RIBERALTA.'});}
+    await client.query("INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)",[driver.rows[0].id,req.params.id]);
+    const updated=await client.query("UPDATE orders SET status='Completado',completed_at=NOW(),fare=$2,payment_status='Pendiente',commission_rate=0,commission_amount=0 WHERE id=$1 RETURNING id,status,driver,fare,actual_km,payment_status",[req.params.id,fare]);
+    await client.query('COMMIT');
+    res.json({...updated.rows[0],deducted:1,wallet_deducted:1});
+  }catch(err){await client.query('ROLLBACK');console.error('Finalización por pasajero:',err);res.status(503).json({error:'No se pudo finalizar el servicio. Intenta nuevamente.'});}
+  finally{client.release();}
+});
+
+app.post('/api/orders/:id/rating', async (req,res) => {
+  const phone=typeof req.body?.phone==='string'?req.body.phone.trim():'';
+  const rating=Number(req.body?.rating);
+  const comment=typeof req.body?.comment==='string'?req.body.comment.trim().slice(0,500):'';
+  if(!validOrderId(req.params.id)||!phone||!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({error:'Selecciona una valoración de 1 a 5 estrellas.'});
+  try{
+    const result=await pool.query("UPDATE orders SET passenger_rating=$1,passenger_rating_comment=$2,passenger_rated_at=NOW() WHERE id=$3 AND phone=$4 AND status='Completado' AND passenger_rating IS NULL RETURNING id,passenger_rating,passenger_rating_comment,passenger_rated_at",[rating,comment,req.params.id,phone]);
+    if(!result.rowCount){
+      const existing=await pool.query("SELECT passenger_rating FROM orders WHERE id=$1 AND phone=$2 AND status='Completado'",[req.params.id,phone]);
+      if(existing.rowCount&&existing.rows[0].passenger_rating!=null)return res.status(409).json({error:'Este viaje ya fue valorado. ¡Gracias!'});
+      return res.status(403).json({error:'No se pudo guardar la valoración de este viaje.'});
+    }
+    res.json(result.rows[0]);
+  }catch(err){console.error('Valoración del pasajero:',err);res.status(503).json({error:'No se pudo guardar tu valoración. Intenta nuevamente.'});}
 });
 
 app.get('/api/orders/:id/messages', async (req, res) => {
