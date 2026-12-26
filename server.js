@@ -11,7 +11,7 @@ app.use((req, res, next) => {
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-key, x-driver-name, x-customer-phone, x-admin-key');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -236,7 +236,8 @@ app.post('/api/orders', async (req, res) => {
         clean.details === null || clean.details.length > 1000) {
       return res.status(400).json({ error: 'Revisa los límites: nombre 100, teléfono 30, direcciones 300 y detalle 1000 caracteres.' });
     }
-    const sanction = await pool.query('SELECT false_reports,blocked_until FROM passenger_sanctions WHERE phone=$1', [clean.phone]);
+    const phoneKey = clean.phone.replace(/\D/g, '');
+    const sanction = await pool.query('SELECT false_reports,blocked_until FROM passenger_sanctions WHERE phone=$1', [phoneKey || clean.phone.trim()]);
     if (sanction.rowCount && sanction.rows[0].blocked_until && new Date(sanction.rows[0].blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por una solicitud falsa confirmada. Podrás solicitar nuevamente: ' + new Date(sanction.rows[0].blocked_until).toLocaleString('es-BO') + '.', blocked_until: sanction.rows[0].blocked_until });
     const km = Number(estimated_km), quote = Number(estimated_fare);
     const hasQuote = Number.isFinite(km) && km > 0 && km < 500 && Number.isFinite(quote) && quote >= 0 && quote < 100000;
@@ -271,6 +272,7 @@ app.get('/api/orders', async (req, res) => {
       const legacy = !account && driverKey && driverCode === driverKey;
       if (!legacy && (!account || !account.active)) return res.status(401).json({ error: 'Código de conductor no válido.' });
       if (account) {
+        if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
         if (!account.service_types || !account.service_types.length || !account.vehicle_type) return res.status(403).json({ error: 'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.' });
         values.push(account.id); where.push('NOT EXISTS (SELECT 1 FROM driver_rejected_orders dro WHERE dro.order_id=orders.id AND dro.driver_id=$' + values.length + ')');
         add('service = ANY(?::text[])', account.service_types);
@@ -481,47 +483,53 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0,300) : '';
   if (!validOrderId(req.params.id) || !driverName) return res.status(400).json({ error: 'Solicitud o conductor no válido.' });
   if (!reason) return res.status(400).json({ error: 'Indica el motivo de la cancelación.' });
+  const falseRequest = /(pedido\s*falso|solicitud\s*falsa|pasajero\s*no\s*aparece|no\s*se\s*present[oó]|pasajero\s*no\s*lleg[oó])/i.test(reason);
+  const client = await pool.connect();
+  let inTransaction = false;
   try {
-    const result = await pool.query(
-      `UPDATE orders
+    await client.query('BEGIN'); inTransaction = true;
+    const result = await client.query(
+      \`UPDATE orders
        SET status='Cancelado', cancelled_at=NOW(), cancellation_reason=$3
        WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
-       RETURNING id,service,status,driver,phone,cancelled_at,cancellation_reason`,
+       RETURNING id,service,status,driver,phone,cancelled_at,cancellation_reason\`,
       [req.params.id, driverName, reason]
     );
-    if (!result.rowCount) return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' });
-    await pool.query('DELETE FROM order_locations WHERE order_id=$1', [req.params.id]);
-    // Cada tres cancelaciones del conductor aplica un bloqueo escalonado; jamás descuenta saldo.
+    if (!result.rowCount) { await client.query('ROLLBACK'); inTransaction = false; return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' }); }
+    await client.query('DELETE FROM order_locations WHERE order_id=$1', [req.params.id]);
+    // Un pedido falso/no-show confirmado sanciona al pasajero, no cuenta como cancelación del conductor.
     let driverPenalty = null;
-    if (req.driverAccount?.id) {
-      const penalty = await pool.query(`UPDATE drivers
+    if (req.driverAccount?.id && !falseRequest) {
+      const penalty = await client.query(\`UPDATE drivers
         SET cancellation_count=cancellation_count+1,
             cancellation_blocks=CASE WHEN (cancellation_count+1)%3=0 THEN cancellation_blocks+1 ELSE cancellation_blocks END,
             blocked_until=CASE WHEN (cancellation_count+1)%3=0 THEN NOW()+CASE WHEN cancellation_blocks=0 THEN INTERVAL '30 minutes' WHEN cancellation_blocks=1 THEN INTERVAL '2 hours' ELSE INTERVAL '24 hours' END ELSE blocked_until END,
             updated_at=NOW()
         WHERE id=$1
-        RETURNING cancellation_count,cancellation_blocks,blocked_until`, [req.driverAccount.id]);
+        RETURNING cancellation_count,cancellation_blocks,blocked_until\`, [req.driverAccount.id]);
       driverPenalty = penalty.rows[0] || null;
     }
-    // Sanción escalonada al pasajero cuando el conductor reporta explícitamente pedido falso/no-show.
-    const falseRequest = /(pedido\s*falso|solicitud\s*falsa|pasajero\s*no\s*aparece|no\s*se\s*present[oó]|pasajero\s*no\s*lleg[oó])/i.test(reason);
     let passengerPenalty = null;
     if (falseRequest) {
-      const p = await pool.query(`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
+      const rawPhone = String(result.rows[0].phone || '').trim();
+      const phoneKey = rawPhone.replace(/\D/g, '') || rawPhone;
+      const p = await client.query(\`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
         VALUES($1,1,1,NOW()+INTERVAL '1 hour')
         ON CONFLICT(phone) DO UPDATE SET
           false_reports=passenger_sanctions.false_reports+1,
           blocks_count=passenger_sanctions.blocks_count+1,
           blocked_until=NOW()+CASE WHEN passenger_sanctions.blocks_count=0 THEN INTERVAL '1 hour' WHEN passenger_sanctions.blocks_count=1 THEN INTERVAL '6 hours' WHEN passenger_sanctions.blocks_count=2 THEN INTERVAL '24 hours' ELSE INTERVAL '72 hours' END,
           updated_at=NOW()
-        RETURNING false_reports,blocks_count,blocked_until`, [result.rows[0].phone]);
+        RETURNING false_reports,blocks_count,blocked_until\`, [phoneKey]);
       passengerPenalty = p.rows[0] || null;
     }
-    res.json({ ...result.rows[0], wallet_deducted: 0, driver_penalty: driverPenalty, passenger_penalty: passengerPenalty });
+    await client.query('COMMIT'); inTransaction = false;
+    res.json({ ...result.rows[0], wallet_deducted: 0, false_request_reported: falseRequest, driver_penalty: driverPenalty, passenger_penalty: passengerPenalty });
   } catch (err) {
+    if (inTransaction) await client.query('ROLLBACK');
     console.error(err);
     res.status(503).json({ error: 'No se pudo cancelar el servicio.' });
-  }
+  } finally { client.release(); }
 });
 
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
@@ -704,7 +712,7 @@ app.post('/api/driver/push-subscription', requireDriver, async (req,res) => {
 async function notifyEligibleDrivers(order) {
   const result=await pool.query(`SELECT s.id,s.subscription,d.priority_score,d.completed_trips,d.rejected_requests FROM driver_push_subscriptions s
     JOIN drivers d ON d.id=s.driver_id
-    WHERE d.active=true AND s.city=$1 AND $2=ANY(s.service_types)
+    WHERE d.active=true AND (d.blocked_until IS NULL OR d.blocked_until<=NOW()) AND s.city=$1 AND $2=ANY(s.service_types)
     AND ($2='Delivery' OR ($2='Taxi Auto' AND s.vehicle_type='Automóvil') OR ($2='Taxi Moto' AND s.vehicle_type='Moto'))
     ORDER BY d.priority_score DESC,d.completed_trips DESC,d.rejected_requests ASC,s.updated_at ASC`,
     [order.city,order.service]);
