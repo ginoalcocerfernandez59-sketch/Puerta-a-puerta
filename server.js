@@ -79,6 +79,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS online_latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_longitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS online_seen_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rating_sum INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS average_rating NUMERIC(3,2) NOT NULL DEFAULT 5.00`);
   await pool.query(`CREATE TABLE IF NOT EXISTS passenger_sanctions (phone TEXT PRIMARY KEY, false_reports INTEGER NOT NULL DEFAULT 0, blocks_count INTEGER NOT NULL DEFAULT 0, blocked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_rejected_orders (order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(order_id,driver_id))`);
@@ -214,6 +215,32 @@ app.post('/api/fare-quote', async (req,res) => {
     const fare=minimum+Math.max(0,km-1)*perKm;
     res.json({estimated_km:Number(km.toFixed(3)),estimated_fare:Number(fare.toFixed(2)),currency:'BOB'});
   }catch(err){console.error('Cotización de tarifa:',err);res.status(503).json({error:'No se pudo calcular la ruta por calles. Intenta nuevamente.'});}
+});
+
+app.post('/api/driver/presence', requireDriver, async (req,res) => {
+  const {latitude,longitude,city='Riberalta'}=req.body||{};
+  if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180||!cities.has(city))
+    return res.status(400).json({error:'Ubicación o ciudad no válida.'});
+  try {
+    await pool.query('UPDATE drivers SET online_latitude=$1,online_longitude=$2,online_city=$3,online_seen_at=NOW(),updated_at=NOW() WHERE id=$4',[latitude,longitude,city,req.driverAccount.id]);
+    res.json({ok:true,online:true});
+  } catch(err){console.error('Presencia de conductor:',err);res.status(503).json({error:'No se pudo actualizar tu ubicación conectada.'});}
+});
+
+app.get('/api/drivers/online', async (req,res) => {
+  const city=String(req.query.city||'Riberalta');
+  if(!cities.has(city)) return res.status(400).json({error:'Ciudad no válida.'});
+  try {
+    const result=await pool.query(`
+      SELECT d.id,d.name,d.vehicle_type,d.online_latitude AS latitude,d.online_longitude AS longitude,
+        CASE WHEN EXISTS(SELECT 1 FROM orders o WHERE o.driver=d.name AND o.status IN ('Aceptado','Conductor llegó','Viaje en curso')) THEN 'Ocupado' ELSE 'Disponible' END AS status
+      FROM drivers d
+      WHERE d.active=TRUE AND d.online_city=$1 AND d.online_seen_at>NOW()-INTERVAL '60 seconds'
+        AND d.online_latitude IS NOT NULL AND d.online_longitude IS NOT NULL
+      ORDER BY d.name
+    `,[city]);
+    res.json(result.rows);
+  } catch(err){console.error('Conductores conectados:',err);res.status(503).json({error:'No se pudieron consultar los conductores conectados.'});}
 });
 
 app.post('/api/orders', async (req, res) => {
