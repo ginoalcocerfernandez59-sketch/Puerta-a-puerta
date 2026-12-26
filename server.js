@@ -79,7 +79,8 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
-  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS passenger_sanctions (phone TEXT PRIMARY KEY, false_reports INTEGER NOT NULL DEFAULT 0, blocks_count INTEGER NOT NULL DEFAULT 0, blocked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_rejected_orders (order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(order_id,driver_id))`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallet_transactions (
@@ -153,7 +154,7 @@ async function findDriverAccount(name, code) {
   const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
   // Comparar nombres sin distinguir tildes (Fernandez/Fernández).
   const result = await pool.query(
-    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types
+    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks
      FROM drivers
      WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
            LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
@@ -174,6 +175,7 @@ async function requireDriver(req, res, next) {
       return next();
     }
     if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
+    if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
     req.driverAccount = account;
     next();
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo verificar tu acceso.' }); }
@@ -234,6 +236,8 @@ app.post('/api/orders', async (req, res) => {
         clean.details === null || clean.details.length > 1000) {
       return res.status(400).json({ error: 'Revisa los límites: nombre 100, teléfono 30, direcciones 300 y detalle 1000 caracteres.' });
     }
+    const sanction = await pool.query('SELECT false_reports,blocked_until FROM passenger_sanctions WHERE phone=$1', [clean.phone]);
+    if (sanction.rowCount && sanction.rows[0].blocked_until && new Date(sanction.rows[0].blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por una solicitud falsa confirmada. Podrás solicitar nuevamente: ' + new Date(sanction.rows[0].blocked_until).toLocaleString('es-BO') + '.', blocked_until: sanction.rows[0].blocked_until });
     const km = Number(estimated_km), quote = Number(estimated_fare);
     const hasQuote = Number.isFinite(km) && km > 0 && km < 500 && Number.isFinite(quote) && quote >= 0 && quote < 100000;
     const result = await pool.query(
@@ -268,7 +272,8 @@ app.get('/api/orders', async (req, res) => {
       if (!legacy && (!account || !account.active)) return res.status(401).json({ error: 'Código de conductor no válido.' });
       if (account) {
         if (!account.service_types || !account.service_types.length || !account.vehicle_type) return res.status(403).json({ error: 'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.' });
-        values.push(account.id); where.push('NOT EXISTS (SELECT 1 FROM driver_rejected_orders dro WHERE dro.order_id=orders.id AND dro.driver_id=        add('service = ANY(?::text[])', account.service_types);
+        values.push(account.id); where.push('NOT EXISTS (SELECT 1 FROM driver_rejected_orders dro WHERE dro.order_id=orders.id AND dro.driver_id=$' + values.length + ')');
+        add('service = ANY(?::text[])', account.service_types);
         values.push(account.vehicle_type);
         const vehicleParam = '$' + values.length;
         where.push("(service = 'Delivery' OR (service = 'Taxi Auto' AND " + vehicleParam + " = 'Automóvil') OR (service = 'Taxi Moto' AND " + vehicleParam + " = 'Moto'))");
@@ -486,8 +491,33 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
     );
     if (!result.rowCount) return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' });
     await pool.query('DELETE FROM order_locations WHERE order_id=$1', [req.params.id]);
-    // Cancelar no genera cobros, descuentos ni movimientos en el saldo del conductor.
-    res.json({ ...result.rows[0], wallet_deducted: 0 });
+    // Cada tres cancelaciones del conductor aplica un bloqueo escalonado; jamás descuenta saldo.
+    let driverPenalty = null;
+    if (req.driverAccount?.id) {
+      const penalty = await pool.query(`UPDATE drivers
+        SET cancellation_count=cancellation_count+1,
+            cancellation_blocks=CASE WHEN (cancellation_count+1)%3=0 THEN cancellation_blocks+1 ELSE cancellation_blocks END,
+            blocked_until=CASE WHEN (cancellation_count+1)%3=0 THEN NOW()+CASE WHEN cancellation_blocks=0 THEN INTERVAL '30 minutes' WHEN cancellation_blocks=1 THEN INTERVAL '2 hours' ELSE INTERVAL '24 hours' END ELSE blocked_until END,
+            updated_at=NOW()
+        WHERE id=$1
+        RETURNING cancellation_count,cancellation_blocks,blocked_until`, [req.driverAccount.id]);
+      driverPenalty = penalty.rows[0] || null;
+    }
+    // Sanción escalonada al pasajero cuando el conductor reporta explícitamente pedido falso/no-show.
+    const falseRequest = /(pedido\\s*falso|solicitud\\s*falsa|pasajero\\s*no\\s*aparece|no\\s*se\\s*present[oó]|pasajero\\s*no\\s*lleg[oó])/i.test(reason);
+    let passengerPenalty = null;
+    if (falseRequest) {
+      const p = await pool.query(`INSERT INTO passenger_sanctions(phone,false_reports,blocks_count,blocked_until)
+        VALUES($1,1,1,NOW()+INTERVAL '1 hour')
+        ON CONFLICT(phone) DO UPDATE SET
+          false_reports=passenger_sanctions.false_reports+1,
+          blocks_count=passenger_sanctions.blocks_count+1,
+          blocked_until=NOW()+CASE WHEN passenger_sanctions.blocks_count=0 THEN INTERVAL '1 hour' WHEN passenger_sanctions.blocks_count=1 THEN INTERVAL '6 hours' WHEN passenger_sanctions.blocks_count=2 THEN INTERVAL '24 hours' ELSE INTERVAL '72 hours' END,
+          updated_at=NOW()
+        RETURNING false_reports,blocks_count,blocked_until`, [result.rows[0].phone]);
+      passengerPenalty = p.rows[0] || null;
+    }
+    res.json({ ...result.rows[0], wallet_deducted: 0, driver_penalty: driverPenalty, passenger_penalty: passengerPenalty });
   } catch (err) {
     console.error(err);
     res.status(503).json({ error: 'No se pudo cancelar el servicio.' });
