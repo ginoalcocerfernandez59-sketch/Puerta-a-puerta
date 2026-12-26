@@ -17,10 +17,12 @@ for (const item of requiredWallet) if (!server.includes(item)) throw new Error('
 if (!server.includes("app.get('/api/driver/access'") || !server.includes('wallet_balance:Number(result.rows[0]?.wallet_balance || 0)')) throw new Error('Falta el endpoint de consulta del saldo del conductor.');
 const requiredCancellation = ["app.post('/api/orders/:id/cancel'", "app.delete('/api/admin/orders/:id'", "wallet_deducted: 0", "ADD COLUMN IF NOT EXISTS cancellation_reason"];
 for (const item of requiredCancellation) if (!server.includes(item)) throw new Error('Cancelación/administración: falta ' + item);
-if (server.includes('wallet_balance=wallet_balance-1')) throw new Error('No debe descontarse saldo por viaje ni cancelación.');
+if (!server.includes('wallet_balance=wallet_balance-1')) throw new Error('Debe descontarse Bs 1 por viaje completado.');
+const requiredPriority = ['priority_score INTEGER NOT NULL DEFAULT 100','completed_trips INTEGER NOT NULL DEFAULT 0','rejected_requests INTEGER NOT NULL DEFAULT 0','driver_rejected_orders','priority_score-5','priority_score+2','ORDER BY d.priority_score DESC','wallet_balance=wallet_balance-1','fee_per_service:1'];
+for (const item of requiredPriority) if (!server.includes(item)) throw new Error('Puntaje/prioridad del conductor: falta ' + item);
 const requiredFare = ["app.post('/api/fare-quote'", "estimated_km NUMERIC", "estimated_fare NUMERIC", "actual_km NUMERIC", "distanceMeters", "Math.max(0,km-1)*perKm", "actual_km=COALESCE(actual_km,0)+$1"];
 for (const item of requiredFare) if (!server.includes(item)) throw new Error('Tarifas/GPS: falta ' + item);
 const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','Distancia GPS:'];
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
-console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, cancelación sin descuento y eliminación administrativa.');
+console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, descuento por viaje completado, cancelación sin descuento, prioridad y eliminación administrativa.');
