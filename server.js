@@ -161,7 +161,10 @@ async function requireDriver(req, res, next) {
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo verificar tu acceso.' }); }
 }
 function requireOwner(req, res, next) {
-  if (!ownerPanelKey || req.get('x-admin-key') !== ownerPanelKey) return res.status(401).json({ error: 'Clave privada de administración incorrecta.' });
+  const supplied = req.get('x-admin-key');
+  const centralMatch = Boolean(process.env.CENTRAL_ADMIN_KEY && supplied === process.env.CENTRAL_ADMIN_KEY);
+  const legacyMatch = Boolean(ownerPanelKey && supplied === ownerPanelKey);
+  if (!centralMatch && !legacyMatch) return res.status(401).json({ error: 'Clave privada de administración incorrecta.' });
   next();
 }
 
