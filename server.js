@@ -262,8 +262,15 @@ app.get('/api/orders', async (req, res) => {
       const account = await findDriverAccount(req.get('x-driver-name'), req.get('x-driver-key'));
       if (account && (!account.service_types || !account.service_types.length || !account.vehicle_type)) return res.status(403).json({error:'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.'});
       if (account) {
+        if (!account.service_types || !account.service_types.length || !account.vehicle_type) {
+          return res.status(403).json({error:'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.'});
+        }
         values.push(account.service_types);
-        where.push('service = ANY(      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
+        where.push('service = ANY($' + values.length + '::text[])');
+        values.push(account.vehicle_type);
+        where.push("(service = 'Delivery' OR (service = 'Taxi Auto' AND $" + values.length + " = 'Automóvil') OR (service = 'Taxi Moto' AND $" + values.length + " = 'Moto'))");
+      }
+      if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
       if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
       if (status === 'Pendiente') {
         const driverName = (req.get('x-driver-name') || '').trim();
