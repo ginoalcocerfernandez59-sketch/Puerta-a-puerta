@@ -141,8 +141,19 @@ function requireAdmin(req, res, next) {
 
 async function findDriverAccount(name, code) {
   if (!name || !code) return null;
-  const codeHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
-  const result = await pool.query(`SELECT id,name,active,paid_until,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) AND code_hash=$2 LIMIT 1`, [String(name).trim(), codeHash]);
+  // Los códigos se generan en mayúsculas; aceptar minúsculas al ingresarlos.
+  const normalizedCode = String(code).trim().toUpperCase();
+  const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
+  // Comparar nombres sin distinguir tildes (Fernandez/Fernández).
+  const result = await pool.query(
+    `SELECT id,name,active,paid_until,wallet_balance
+     FROM drivers
+     WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
+           LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
+       AND code_hash=$2
+     LIMIT 1`,
+    [String(name).trim(), codeHash]
+  );
   return result.rows[0] || null;
 }
 async function requireDriver(req, res, next) {
