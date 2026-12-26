@@ -826,7 +826,7 @@ app.post('/api/driver/preferences', requireDriver, async (req,res) => {
 app.get('/api/driver/access', requireDriver, async (req,res) => {
   try {
     const result = await pool.query('SELECT wallet_balance,priority_score,completed_trips,rejected_requests,average_rating,rating_count FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
-    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),average_rating:Number(result.rows[0]?.average_rating || 5),rating_count:Number(result.rows[0]?.rating_count || 0),recharge_share:0.10,driver_share:0.90});
+    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),weekly_fee:20,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),average_rating:Number(result.rows[0]?.average_rating || 5),rating_count:Number(result.rows[0]?.rating_count || 0),recharge_share:0.10,driver_share:0.90});
   } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el saldo.'}); }
 });
 
