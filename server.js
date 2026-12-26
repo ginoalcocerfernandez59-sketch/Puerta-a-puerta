@@ -697,7 +697,7 @@ app.post('/api/driver/preferences', requireDriver, async (req,res) => {
 app.get('/api/driver/access', requireDriver, async (req,res) => {
   try {
     const result = await pool.query('SELECT wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
-    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,recharge_share:0.10,driver_share:0.90});
+    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:0,recharge_share:0.10,driver_share:0.90});
   } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el saldo.'}); }
 });
 
