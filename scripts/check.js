@@ -15,4 +15,9 @@ if (!html.includes("localStorage.setItem('central-active-order'")) throw new Err
 const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:1','wallet_balance=wallet_balance-1','type,gross_amount'];
 for (const item of requiredWallet) if (!server.includes(item)) throw new Error('Billetera de conductores: falta ' + item);
 if (!html.includes('id="wallet"') || !html.includes('Bs 1 por servicio completado') || !html.includes('result.wallet_balance')) throw new Error('Falta el saldo y el descuento por servicio en la app.');
+const requiredFare = ["app.post('/api/fare-quote'", "estimated_km NUMERIC", "estimated_fare NUMERIC", "actual_km NUMERIC", "distanceMeters", "Math.max(0,km-1)*perKm", "actual_km=COALESCE(actual_km,0)+$1"];
+for (const item of requiredFare) if (!server.includes(item)) throw new Error('Tarifas/GPS: falta ' + item);
+const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','Distancia GPS:'];
+for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
+
 console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y billetera con Bs 1 por servicio.');
