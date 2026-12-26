@@ -486,7 +486,7 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
       `UPDATE orders
        SET status='Cancelado', cancelled_at=NOW(), cancellation_reason=$3
        WHERE id=$1 AND driver=$2 AND status IN ('Aceptado','Conductor llegó','Viaje en curso')
-       RETURNING id,service,status,driver,cancelled_at,cancellation_reason`,
+       RETURNING id,service,status,driver,phone,cancelled_at,cancellation_reason`,
       [req.params.id, driverName, reason]
     );
     if (!result.rowCount) return res.status(409).json({ error: 'Este servicio ya terminó, fue cancelado o no está asignado a tu nombre.' });
