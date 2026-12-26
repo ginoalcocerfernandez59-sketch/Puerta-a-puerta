@@ -441,6 +441,33 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   }
 });
 
+
+app.post('/api/orders/:id/reject', requireDriver, async (req, res) => {
+  const city = req.body?.city;
+  if (!/^\\d+$/.test(req.params.id) || !cities.has(city)) {
+    return res.status(400).json({ error: 'Solicitud o ciudad no válida.' });
+  }
+  const allowedServices = req.driverAccount.service_types || [];
+  if (!allowedServices.length) {
+    return res.status(403).json({ error: 'Primero guarda los servicios que vas a atender.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE orders SET status='Rechazado'
+       WHERE id=$1 AND status='Pendiente' AND city=$2 AND service=ANY($3::text[])
+       RETURNING id,service,city,status`,
+      [req.params.id, city, allowedServices]
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({ error: 'La solicitud ya no está disponible o no corresponde a tus servicios.' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(503).json({ error: 'No se pudo rechazar la solicitud.' });
+  }
+});
+
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const fare = Number(req.body?.fare);
   const rate = 0; // No se cobra comisión por viaje; el conductor conserva el 100%.
