@@ -30,7 +30,7 @@ const requiredPriority = ['priority_score INTEGER NOT NULL DEFAULT 100','complet
 for (const item of requiredPriority) if (!server.includes(item)) throw new Error('Puntaje/prioridad del conductor: falta ' + item);
 const requiredFare = ["app.post('/api/fare-quote'", "estimated_km NUMERIC", "estimated_fare NUMERIC", "actual_km NUMERIC", "distanceMeters", "Math.max(0,km-1)*perKm", "actual_km=COALESCE(actual_km,0)+$1"];
 for (const item of requiredFare) if (!server.includes(item)) throw new Error('Tarifas/GPS: falta ' + item);
-const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','Distancia GPS:'];
+const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','RECORRIDO GPS:'];
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
 console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, descuento de Bs 1 por servicio completado, cancelación sin descuento, valoraciones y prioridad.');
