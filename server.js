@@ -300,7 +300,6 @@ app.get('/api/orders', async (req, res) => {
     res.status(503).json({ error: 'No se pudieron consultar los pedidos.' });
   }
 });
- + values.length + '::text[])'); values.push(account.vehicle_type); where.push("(service = 'Delivery' OR (service = 'Taxi Auto' AND $" + values.length + " = 'Automóvil') OR (service = 'Taxi Moto' AND $" + values.length + " = 'Moto'))"); }
       if (service && services.has(service)) { values.push(service); where.push('service = $' + values.length); }
       if (city && cities.has(city)) { values.push(city); where.push('city = $' + values.length); }
       if (status === 'Pendiente') {
