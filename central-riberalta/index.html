@@ -50,7 +50,7 @@
 <div class="actions"><button onclick="arrived()">Avisar llegada</button><button class="primary" onclick="startTrip()">🚗 PASAJERO A BORDO · INICIAR VIAJE</button></div>
 <label class="small" for="finalFare">Tarifa final del servicio</label><div id="finalFareHint" class="hint">El taxi se calcula automáticamente con la distancia GPS real.</div><input id="finalFare" class="field" type="number" min="0" max="100000" step="0.5" inputmode="decimal" placeholder="Se calcula automáticamente con el GPS">
 <button class="primary" style="width:100%" onclick="complete()">Finalizar servicio y enviar cobro</button><button class="reject-button" style="width:100%;margin-top:8px" onclick="cancelActiveOrder()">CANCELAR SERVICIO · PASAJERO NO APARECE / SOLICITUD FALSA</button>
-<details class="card"><summary><b>Administración · gestionar pedidos</b></summary><p class="hint">Acceso privado del administrador. Desde aquí puedes eliminar un pedido anterior que ya no corresponda.</p><label class="small" for="adminKey">Clave privada de administrador</label><input id="adminKey" class="field" type="password" autocomplete="off" placeholder="Clave de administrador"><button class="primary" style="width:100%" onclick="loadAdminOrders()">Cargar pedidos para administrar</button><div id="adminStatus" class="status" aria-live="polite">Ingresa tu clave privada para consultar pedidos.</div><div id="adminOrders"></div></details>
+
 </section>
 
 \n<div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
