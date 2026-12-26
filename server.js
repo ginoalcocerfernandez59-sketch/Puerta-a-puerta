@@ -24,7 +24,7 @@ const pool = new Pool({
 });
 
 const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
-const cities = new Set(['Riberalta', 'Guayaramerín']);
+const cities = new Set(['Riberalta', 'Guayaramerín', 'Trinidad']);
 const adminKey = process.env.ADMIN_KEY;
 const driverKey = process.env.DRIVER_KEY;
 const ownerPanelKey = process.env.OWNER_PANEL_KEY || adminKey;
