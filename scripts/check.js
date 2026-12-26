@@ -12,12 +12,15 @@ if (server.includes('commission_amount=ROUND(($1 * 10 / 100)')) throw new Error(
 const requiredUi = ['Taxi Auto','Taxi Moto','Delivery','driverMap','customerLiveMap','router.project-osrm.org/route/v1/driving','customerTrailLine','Total a pagar al conductor','finalFare','function complete()','startGPS()'];
 for (const item of requiredUi) if (!html.includes(item)) throw new Error('Interfaz: falta ' + item);
 if (!html.includes("localStorage.setItem('central-active-order'")) throw new Error('No se guarda el seguimiento del pasajero.');
-const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:1','wallet_balance=wallet_balance-1','type,gross_amount'];
+const requiredWallet = ['CREATE TABLE IF NOT EXISTS drivers','wallet_balance NUMERIC(12,2)','CREATE TABLE IF NOT EXISTS wallet_transactions','async function requireDriver','app.post(\'/api/admin/drivers/:id/recharge\'','central_amount','balance_change','app.get(\'/api/driver/access\'','fee_per_service:0','type,gross_amount'];
 for (const item of requiredWallet) if (!server.includes(item)) throw new Error('Billetera de conductores: falta ' + item);
 if (!server.includes("app.get('/api/driver/access'") || !server.includes('wallet_balance:Number(result.rows[0]?.wallet_balance || 0)')) throw new Error('Falta el endpoint de consulta del saldo del conductor.');
+const requiredCancellation = ["app.post('/api/orders/:id/cancel'", "app.delete('/api/admin/orders/:id'", "wallet_deducted: 0", "ADD COLUMN IF NOT EXISTS cancellation_reason"];
+for (const item of requiredCancellation) if (!server.includes(item)) throw new Error('Cancelación/administración: falta ' + item);
+if (server.includes('wallet_balance=wallet_balance-1')) throw new Error('No debe descontarse saldo por viaje ni cancelación.');
 const requiredFare = ["app.post('/api/fare-quote'", "estimated_km NUMERIC", "estimated_fare NUMERIC", "actual_km NUMERIC", "distanceMeters", "Math.max(0,km-1)*perKm", "actual_km=COALESCE(actual_km,0)+$1"];
 for (const item of requiredFare) if (!server.includes(item)) throw new Error('Tarifas/GPS: falta ' + item);
 const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','Distancia GPS:'];
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
-console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales y billetera con Bs 1 por servicio.');
+console.log('OK: sintaxis, seguimiento GPS, cobro final, códigos personales, cancelación sin descuento y eliminación administrativa.');
