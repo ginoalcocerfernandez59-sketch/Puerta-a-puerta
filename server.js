@@ -673,7 +673,7 @@ app.post('/api/orders/:id/cancel', requireDriver, async (req, res) => {
 
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const fare = Number(req.body?.fare);
-  const rate = 0; // No se cobra comisión por viaje; el conductor conserva el 100%.
+  const commission = Number((fare * 0.10).toFixed(2));
   const paymentStatus = req.body?.payment_status;
   if (!/^\d+$/.test(req.params.id) || !Number.isFinite(fare) || fare < 0 || fare > 100000000 ||
       !['Pendiente', 'Pagado'].includes(paymentStatus)) {
@@ -681,10 +681,10 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `UPDATE orders SET fare=$1, commission_rate=0,
-       commission_amount=0, payment_status=$2
-       WHERE id=$3 RETURNING id, fare, commission_rate, commission_amount, payment_status`,
-      [fare, paymentStatus, req.params.id]
+      `UPDATE orders SET fare=$1, commission_rate=10,
+       commission_amount=$3, payment_status=$2
+       WHERE id=$4 RETURNING id, fare, commission_rate, commission_amount, service_fee_amount, payment_status`,
+      [fare, paymentStatus, commission, req.params.id]
     );
     if (!result.rowCount) return res.status(404).json({ error: 'Pedido no encontrado.' });
     res.json(result.rows[0]);
@@ -802,7 +802,7 @@ app.post('/api/admin/drivers', requireOwner, async (req, res) => {
 
 app.post('/api/admin/drivers/:id/renew', requireOwner, (_req,res) => res.status(410).json({error:'El cobro semanal fue reemplazado por recargas.'}));
 
-app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => {
+app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => { return res.status(410).json({error:'Las recargas de conductores fueron eliminadas.'});
   const amount = Number(req.body?.amount);
   if (!/^\d+$/.test(req.params.id) || !Number.isFinite(amount) || amount < 1 || amount > 1000000 || Math.round(amount*100)!==amount*100) return res.status(400).json({error:'Indica una recarga válida en bolivianos.'});
   const client = await pool.connect();
