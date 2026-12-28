@@ -580,8 +580,6 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   if (!cities.has(city)) return res.status(400).json({ error: 'Selecciona una ciudad válida.' });
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
-    const account = await pool.query('SELECT wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [driver.trim()]);
-    if (account.rowCount && Number(account.rows[0].wallet_balance) < 1) return res.status(402).json({ error: 'Tu saldo está agotado. Recarga para aceptar servicios.' });
     const result = await pool.query(
       `UPDATE orders SET status='Aceptado', driver=$1, vehicle_type=$2
        WHERE id=$3 AND status='Pendiente' AND service=$4 AND city=$5
@@ -699,13 +697,12 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/driver/account', requireDriver, async (req,res) => {
   try {
-    const result = await pool.query('SELECT id,name,active,wallet_balance FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
+    const result = await pool.query('SELECT id,name,active,priority_score,completed_trips FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
     if (!result.rowCount) return res.status(404).json({error:'No se encontró tu cuenta de conductor.'});
-    const d = result.rows[0];
-    res.json({id:d.id,name:d.name,active:d.active,wallet_balance:Number(d.wallet_balance || 0),currency:'Bs'});
-  } catch(err) { console.error(err); res.status(503).json({error:'No se pudo consultar tu saldo.'}); }
+    res.json(result.rows[0]);
+  } catch(err) { console.error(err); res.status(503).json({error:'No se pudo consultar tu cuenta.'}); }
 });
-app.post('/api/driver/recharge-requests', requireDriver, async (req,res) => {
+app.post('/api/driver/recharge-requests', requireDriver, async (req,res) => { return res.status(410).json({error:'Las recargas de conductores fueron eliminadas. No necesitas saldo para trabajar.'});
   const amount=Number(req.body?.amount);
   const data=typeof req.body?.receipt_data==='string'?req.body.receipt_data:'';
   const mime=String(req.body?.receipt_mime||'');
