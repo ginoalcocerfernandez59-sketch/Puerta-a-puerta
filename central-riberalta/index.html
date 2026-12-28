@@ -219,8 +219,19 @@ async function loadAdminOrders(){
    const el=document.createElement('div');el.className='order';
    const title=document.createElement('b');title.textContent='#'+o.id+' · '+o.service+' · '+o.status;
    const info=document.createElement('p');info.className='small';info.textContent=(o.customer||'')+' · '+(o.phone||'')+' · Conductor: '+(o.driver||'Sin asignar')+' · '+new Date(o.created_at).toLocaleString();
+   if(o.status==='Completado'){
+    const fee=Number(o.service_fee_amount||0),commission=Number(o.commission_amount||0),total=fee+commission;
+    const settlement=document.createElement('p');settlement.className='small';
+    settlement.textContent='Liquidación: 10% Bs '+commission.toFixed(2)+' + cobro de servicio Bs '+fee.toFixed(2)+' = TOTAL Bs '+total.toFixed(2)+' · Estado: '+(o.payment_status||'Pendiente')+(o.payment_confirmed_at?' · Confirmado '+new Date(o.payment_confirmed_at).toLocaleString('es-BO'):'');
+    el.append(settlement);
+    if(o.payment_status!=='Pagado'){
+     const confirmPay=document.createElement('button');confirmPay.className='primary';confirmPay.textContent='CONFIRMAR TRANSFERENCIA RECIBIDA';
+     confirmPay.onclick=async()=>{if(!confirm('Confirma solo si verificaste en AlToque que recibiste Bs '+total.toFixed(2)+' por el servicio #'+o.id+'. ¿Marcar como PAGADO?'))return;try{const paid=await api('/admin/orders/'+o.id+'/confirm-payment',{method:'POST',headers:adminHeaders(),body:JSON.stringify({confirmed:true})});message('adminStatus','Pago del servicio #'+o.id+' confirmado: Bs '+paid.owner_total.toFixed(2)+'.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
+     el.append(confirmPay);
+    }
+   }
    const del=document.createElement('button');del.className='reject-button';del.textContent='ELIMINAR PEDIDO';
-   del.onclick=async()=>{if(!confirm('¿Eliminar definitivamente el pedido #'+o.id+'? Esta acción no se puede deshacer.'))return;try{await api('/admin/orders/'+o.id,{method:'DELETE',headers:adminHeaders()});message('adminStatus','Pedido #'+o.id+' eliminado. El saldo del conductor no se modifica.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
+   del.onclick=async()=>{if(!confirm('¿Eliminar definitivamente el pedido #'+o.id+'? Esta acción no se puede deshacer.'))return;try{await api('/admin/orders/'+o.id,{method:'DELETE',headers:adminHeaders()});message('adminStatus','Pedido #'+o.id+' eliminado.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
    el.append(title,info,del);list.append(el);
   });
   message('adminStatus','Pedidos cargados: '+rows.length+'. Puedes eliminar el pedido que seleccionaste.');
