@@ -331,7 +331,7 @@ async function complete(){
  if(!activeOrder)return message('ds','No hay servicio activo.');
  const fare=$('finalFare').value.trim()===''?null:Number($('finalFare').value);
  if(activeOrder.service==='Delivery'&&(!Number.isFinite(fare)||fare<0||fare>100000))return message('ds','Ingresa el monto que debe pagar el pasajero en bolivianos.');
- const localHour=new Date().getHours(),feeCondition=confirm('¿Está lloviendo en este momento?')?'lluvia':(localHour>=19||localHour<6?'noche':'normal');
+ const localHour=new Date().getHours(),feeCondition=(localHour>=19||localHour<6)?'noche':(confirm('¿Está lloviendo en este momento?')?'lluvia':'normal');
  const orderId=activeOrder.id,completedOrder={...activeOrder},button=$('completeDriverTrip');
  driverFinalizeBusy=true;if(button)button.disabled=true;
  try{
