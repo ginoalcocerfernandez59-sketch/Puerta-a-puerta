@@ -55,11 +55,10 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente'`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente', ADD COLUMN IF NOT EXISTS service_fee_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS fee_condition TEXT NOT NULL DEFAULT 'normal'`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS driver_rating INTEGER, ADD COLUMN IF NOT EXISTS driver_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS driver_rated_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
-  await pool.query(`UPDATE orders SET commission_rate=0, commission_amount=0`);
   // Compatibilidad con bases de datos creadas por versiones anteriores.
   // La API solo acepta Delivery; se conserva el CHECK ampliado para no romper registros históricos.
   await pool.query(`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_service_check`);
@@ -445,17 +444,19 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       fare=Number(req.body?.fare);
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'Indica un monto válido para el servicio.'});}
     }
-    const driverResult = await client.query('UPDATE drivers SET wallet_balance=wallet_balance-1, priority_score=LEAST(priority_score+2,1000), completed_trips=completed_trips+1, updated_at=NOW() WHERE LOWER(name)=LOWER($1) AND wallet_balance>=1 RETURNING id,wallet_balance,priority_score,completed_trips', [driverName]);
-    if (!driverResult.rowCount) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Saldo insuficiente. Recarga al menos Bs 1 para completar este servicio.' }); }
-    await client.query("INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)", [driverResult.rows[0].id, req.params.id]);
+    const feeCondition = ['lluvia','noche'].includes(req.body?.fee_condition) ? req.body.fee_condition : 'normal';
+    const serviceFee = feeCondition === 'lluvia' ? 2 : feeCondition === 'noche' ? 3 : 1;
+    const commission = Number((fare * 0.10).toFixed(2));
+    const driverResult = await client.query('UPDATE drivers SET priority_score=LEAST(priority_score+2,1000), completed_trips=completed_trips+1, updated_at=NOW() WHERE LOWER(name)=LOWER($1) RETURNING id,priority_score,completed_trips', [driverName]);
+    if (!driverResult.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'No se encontró la cuenta del conductor.' }); }
     const updated = await client.query(
-      `UPDATE orders SET status='Completado', completed_at=NOW(), fare=$3, payment_status='Pendiente', commission_rate=0, commission_amount=0
+      `UPDATE orders SET status='Completado', completed_at=NOW(), fare=$3, payment_status='Pendiente', commission_rate=10, commission_amount=$4, service_fee_amount=$5, fee_condition=$6
        WHERE id=$1 AND driver=$2
-       RETURNING id,status,driver,fare,actual_km,payment_status`,
-      [req.params.id, driverName, fare]
+       RETURNING id,status,driver,fare,actual_km,payment_status,commission_rate,commission_amount,service_fee_amount,fee_condition`,
+      [req.params.id, driverName, fare, commission, serviceFee, feeCondition]
     );
     await client.query('COMMIT');
-    res.json({ ...updated.rows[0], deducted: 0, wallet_deducted: 0, wallet_balance: Number(driverResult.rows[0].wallet_balance), priority_score: driverResult.rows[0].priority_score, completed_trips: driverResult.rows[0].completed_trips });
+    res.json({ ...updated.rows[0], service_fee_amount: serviceFee, commission_amount: commission, owner_total: Number((serviceFee + commission).toFixed(2)), priority_score: driverResult.rows[0].priority_score, completed_trips: driverResult.rows[0].completed_trips });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error(err);
@@ -484,12 +485,14 @@ app.post('/api/orders/:id/passenger-complete', async (req,res) => {
       fare=Number(order.fare??order.estimated_fare??req.body?.fare);
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'No hay una tarifa válida registrada. Solicita al conductor que confirme el monto.'});}
     }
-    const driver=await client.query('UPDATE drivers SET wallet_balance=wallet_balance-1,priority_score=LEAST(priority_score+2,1000),completed_trips=completed_trips+1,updated_at=NOW() WHERE LOWER(name)=LOWER($1) AND wallet_balance>=1 RETURNING id,wallet_balance,priority_score,completed_trips',[order.driver]);
-    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(402).json({error:'El conductor no tiene Bs 1 de saldo para completar este servicio. Debe recargar.'});}
-    await client.query("INSERT INTO wallet_transactions(driver_id,order_id,type,gross_amount,central_amount,balance_change) VALUES($1,$2,'servicio',1,1,-1)",[driver.rows[0].id,req.params.id]);
-    const updated=await client.query("UPDATE orders SET status='Completado',completed_at=NOW(),fare=$2,payment_status='Pendiente',commission_rate=0,commission_amount=0 WHERE id=$1 RETURNING id,status,driver,fare,actual_km,payment_status",[req.params.id,fare]);
+    const feeCondition = ['lluvia','noche'].includes(req.body?.fee_condition) ? req.body.fee_condition : 'normal';
+    const serviceFee = feeCondition === 'lluvia' ? 2 : feeCondition === 'noche' ? 3 : 1;
+    const commission = Number((fare * 0.10).toFixed(2));
+    const driver=await client.query('UPDATE drivers SET priority_score=LEAST(priority_score+2,1000),completed_trips=completed_trips+1,updated_at=NOW() WHERE LOWER(name)=LOWER($1) RETURNING id,priority_score,completed_trips',[order.driver]);
+    if(!driver.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'No se encontró la cuenta del conductor.'});}
+    const updated=await client.query("UPDATE orders SET status='Completado',completed_at=NOW(),fare=$2,payment_status='Pendiente',commission_rate=10,commission_amount=$3,service_fee_amount=$4,fee_condition=$5 WHERE id=$1 RETURNING id,status,driver,fare,actual_km,payment_status,commission_rate,commission_amount,service_fee_amount,fee_condition",[req.params.id,fare,commission,serviceFee,feeCondition]);
     await client.query('COMMIT');
-    res.json({...updated.rows[0],deducted:0,wallet_deducted:0,wallet_balance:Number(driver.rows[0].wallet_balance),priority_score:driver.rows[0].priority_score,completed_trips:driver.rows[0].completed_trips});
+    res.json({...updated.rows[0],service_fee_amount:serviceFee,commission_amount:commission,owner_total:Number((serviceFee+commission).toFixed(2)),priority_score:driver.rows[0].priority_score,completed_trips:driver.rows[0].completed_trips});
   }catch(err){await client.query('ROLLBACK');console.error('Finalización por pasajero:',err);res.status(503).json({error:'No se pudo finalizar el servicio. Intenta nuevamente.'});}
   finally{client.release();}
 });
@@ -894,9 +897,9 @@ app.post('/api/driver/preferences', requireDriver, async (req,res) => {
 
 app.get('/api/driver/access', requireDriver, async (req,res) => {
   try {
-    const result = await pool.query('SELECT wallet_balance,priority_score,completed_trips,rejected_requests,average_rating,rating_count FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
-    res.json({name:req.driverAccount.name,wallet_balance:Number(result.rows[0]?.wallet_balance || 0),fee_per_service:1,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),average_rating:Number(result.rows[0]?.average_rating || 5),rating_count:Number(result.rows[0]?.rating_count || 0),recharge_share:0.10,driver_share:0.90});
-  } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el saldo.'}); }
+    const result = await pool.query('SELECT priority_score,completed_trips,rejected_requests,average_rating,rating_count FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1', [req.driverAccount.name]);
+    res.json({name:req.driverAccount.name,priority_score:Number(result.rows[0]?.priority_score || 100),completed_trips:Number(result.rows[0]?.completed_trips || 0),rejected_requests:Number(result.rows[0]?.rejected_requests || 0),average_rating:Number(result.rows[0]?.average_rating || 5),rating_count:Number(result.rows[0]?.rating_count || 0)});
+  } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el perfil del conductor.'}); }
 });
 
 app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
