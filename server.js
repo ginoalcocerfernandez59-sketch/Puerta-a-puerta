@@ -80,8 +80,9 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS online_latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_longitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS online_seen_at TIMESTAMPTZ`);
-  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rating_sum INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS average_rating NUMERIC(3,2) NOT NULL DEFAULT 5.00`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rule_violations INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rule_blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rating_sum INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS average_rating NUMERIC(3,2) NOT NULL DEFAULT 5.00`);
   await pool.query(`CREATE TABLE IF NOT EXISTS passenger_sanctions (phone TEXT PRIMARY KEY, false_reports INTEGER NOT NULL DEFAULT 0, blocks_count INTEGER NOT NULL DEFAULT 0, blocked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS driver_rule_violations (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, reason TEXT NOT NULL, violation_number INTEGER NOT NULL, sanction TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_rejected_orders (order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(order_id,driver_id))`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallet_transactions (
@@ -155,7 +156,7 @@ async function findDriverAccount(name, code) {
   const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
   // Comparar nombres sin distinguir tildes (Fernandez/Fernández).
   const result = await pool.query(
-    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks
+    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until
      FROM drivers
      WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
            LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
@@ -177,6 +178,7 @@ async function requireDriver(req, res, next) {
     }
     if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
     if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
+    if (account.rule_blocked_until && new Date(account.rule_blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Cuenta suspendida por incumplimiento del reglamento. Podrás conectarte nuevamente: ' + new Date(account.rule_blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.rule_blocked_until });
     req.driverAccount = account;
     next();
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo verificar tu acceso.' }); }
@@ -779,7 +781,7 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,active,wallet_balance FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,active,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
@@ -816,6 +818,27 @@ app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => {
     res.json({name:driver.rows[0].name,recharge:amount,central_share:central,driver_credit:credit,wallet_balance:updated.rows[0].wallet_balance});
   } catch(err) { await client.query('ROLLBACK'); console.error(err); res.status(503).json({error:'No se pudo registrar la recarga.'}); }
   finally { client.release(); }
+});
+
+app.post('/api/admin/drivers/:id/violation', requireOwner, async (req,res) => {
+  const reason=typeof req.body?.reason==='string'?req.body.reason.trim().slice(0,500):'';
+  if(!/^\\d+$/.test(req.params.id)||reason.length<5)return res.status(400).json({error:'Indica el conductor y describe la falta (mínimo 5 caracteres).'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const found=await client.query('SELECT id,name,rule_violations FROM drivers WHERE id=$1 FOR UPDATE',[req.params.id]);
+    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Conductor no encontrado.'});}
+    const d=found.rows[0],count=Number(d.rule_violations||0)+1;
+    let sanction='Advertencia registrada',until=null,active=true;
+    if(count===2){sanction='Suspensión de 24 horas';until=new Date(Date.now()+24*60*60*1000);}
+    else if(count===3){sanction='Suspensión de 7 días';until=new Date(Date.now()+7*24*60*60*1000);}
+    else if(count>=4){sanction='Desactivación hasta revisión del administrador';active=false;}
+    await client.query('UPDATE drivers SET rule_violations=$1,rule_blocked_until=$2,active=$3,updated_at=NOW() WHERE id=$4',[count,until,active,d.id]);
+    await client.query('INSERT INTO driver_rule_violations(driver_id,reason,violation_number,sanction) VALUES($1,$2,$3,$4)',[d.id,reason,count,sanction]);
+    await client.query('COMMIT');
+    res.json({driver:d.name,violations:count,sanction,blocked_until:until,active});
+  }catch(err){await client.query('ROLLBACK');console.error('Sanción de reglamento:',err);res.status(503).json({error:'No se pudo registrar la sanción.'});}
+  finally{client.release();}
 });
 
 app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
