@@ -822,7 +822,7 @@ app.post('/api/admin/drivers/:id/recharge', requireOwner, async (req,res) => {
 
 app.post('/api/admin/drivers/:id/violation', requireOwner, async (req,res) => {
   const reason=typeof req.body?.reason==='string'?req.body.reason.trim().slice(0,500):'';
-  if(!/^\\d+$/.test(req.params.id)||reason.length<5)return res.status(400).json({error:'Indica el conductor y describe la falta (mínimo 5 caracteres).'});
+  if(!/^\d+$/.test(req.params.id)||reason.length<5)return res.status(400).json({error:'Indica el conductor y describe la falta (mínimo 5 caracteres).'});
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
