@@ -20,6 +20,7 @@
 <main>
 <div class="tabs"><button id="tc" class="active" onclick="screen('c')">Cliente / Pasajero</button><button id="td" onclick="screen('d')">Conductor / Repartidor</button></div>
 <section id="c" class="card">
+<div class="maplabel">Mapa de <span id="customerMapCity">Riberalta</span> · toca para marcar origen y destino</div><div id="map"></div>
 <b>Solicitar servicio</b><p class="hint">Selecciona el servicio y marca en el mapa el punto de recogida y el destino. Puedes mover los marcadores.</p>
 <label class="small">Ciudad del servicio</label><select id="customerCity" class="field"><option value="Riberalta">Riberalta</option><option value="Guayaramerín">Guayaramerín</option><option value="Trinidad">Trinidad</option></select><label class="small">Tipo de servicio</label><select id="service" class="field"><option value="Taxi Auto">🚕 Taxi Auto</option><option value="Taxi Moto">🏍️ Taxi Moto</option><option value="Delivery">📦 Delivery</option></select>
 <label class="small">Tu nombre</label><input id="customer" class="field" placeholder="Nombre">
@@ -42,7 +43,7 @@
  <label class="small" for="deliveryInstructions">Indicaciones adicionales</label>
  <textarea id="deliveryInstructions" class="field" rows="2" placeholder="Referencias, detalles o instrucciones para el repartidor..."></textarea>
 </div>
-<div id="points" class="status">Origen: sin marcar · Destino: sin marcar</div><div id="fareEstimate" class="status" aria-live="polite">Tarifa estimada: marca recogida y destino para calcular por ruta de calles.</div><button id="retryFare" class="hidden" type="button" onclick="retryFareQuote()">Reintentar cálculo de tarifa</button><div class="maplabel">Mapa de <span id="customerMapCity">Riberalta</span> · toca para marcar origen y destino</div><div id="map"></div><div class="small" id="onlineDriversStatus" role="status">Buscando conductores conectados…</div>
+<div id="points" class="status">Origen: sin marcar · Destino: sin marcar</div><div id="fareEstimate" class="status" aria-live="polite">Tarifa estimada: marca recogida y destino para calcular por ruta de calles.</div><button id="retryFare" class="hidden" type="button" onclick="retryFareQuote()">Reintentar cálculo de tarifa</button><div class="small" id="onlineDriversStatus" role="status">Buscando conductores conectados…</div>
 
 <div class="actions"><button onclick="gpsOrigin()">Usar mi ubicación como origen</button><button onclick="resetPoints()">Borrar puntos</button></div>
 <button id="confirmOrder" class="primary" style="width:100%" onclick="requestService()">Pedir Taxi Auto</button>
@@ -51,9 +52,10 @@
 <div id="passengerHistory" class="card"><b>Historial de tus pedidos</b><p class="hint">Tus viajes completados se muestran durante 24 horas y los pedidos cancelados durante 2 horas.</p><div id="passengerHistoryList" class="status">Ingresa tu teléfono para consultar tus pedidos anteriores.</div></div>
 </section>
 <section id="d" class="card hidden">
+<div class="maplabel">Mapa del conductor · <span id="driverMapCity">Riberalta</span></div><div id="driverMap"></div>
 <b>Panel del conductor</b>
 <div id="wallet" class="status" role="status" aria-live="polite">No necesitas recargar saldo. No se descuenta dinero de tu cuenta para aceptar ni completar servicios. El cobro de CENTRAL RIBERALTA se liquida por cada servicio completado.</div>
-<div class="maplabel">Mapa del conductor · <span id="driverMapCity">Riberalta</span></div><div id="driverMap"></div>
+
 <div class="actions"><button class="primary" onclick="navigateTo('pickup')">🧭 Navegar a recogida</button><button class="primary" onclick="navigateTo('destination')">🏁 Navegar al destino</button></div>
 <p class="hint">La navegación se abre en Google Maps. Activa el GPS para que tome tu ubicación actual como punto de partida.</p>
 <p class="hint">Ingresa tus datos para recibir solicitudes. Mantén el GPS activo mientras realizas el servicio.</p>
