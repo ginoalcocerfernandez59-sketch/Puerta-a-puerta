@@ -56,6 +56,7 @@ async function initDb() {
     )
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente', ADD COLUMN IF NOT EXISTS service_fee_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS fee_condition TEXT NOT NULL DEFAULT 'normal'`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_confirmed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS payment_confirmed_by TEXT NOT NULL DEFAULT ''`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS driver_rating INTEGER, ADD COLUMN IF NOT EXISTS driver_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS driver_rated_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
@@ -903,11 +904,11 @@ app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query(`
       SELECT
-        COUNT(*) FILTER (WHERE fare IS NOT NULL) AS priced_orders,
-        0::numeric AS commission_total,
-        0::numeric AS commission_paid,
-        0::numeric AS commission_pending,
-        COALESCE(SUM(fare) FILTER (WHERE fare IS NOT NULL), 0) AS driver_total
+        COUNT(*) FILTER (WHERE fare IS NOT NULL AND status='Completado') AS priced_orders,
+        COALESCE(SUM(COALESCE(commission_amount,0)+COALESCE(service_fee_amount,0)) FILTER (WHERE status='Completado'),0) AS commission_total,
+        COALESCE(SUM(COALESCE(commission_amount,0)+COALESCE(service_fee_amount,0)) FILTER (WHERE status='Completado' AND payment_status='Pagado'),0) AS commission_paid,
+        COALESCE(SUM(COALESCE(commission_amount,0)+COALESCE(service_fee_amount,0)) FILTER (WHERE status='Completado' AND payment_status<>'Pagado'),0) AS commission_pending,
+        COALESCE(SUM(fare) FILTER (WHERE fare IS NOT NULL AND status='Completado'), 0) AS driver_total
       FROM orders
     `);
     res.json(result.rows[0]);
@@ -927,6 +928,26 @@ app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
   }
 });
 
+
+app.post('/api/admin/orders/:id/confirm-payment', requireOwner, async (req,res) => {
+  if (!validOrderId(req.params.id)) return res.status(400).json({error:'Número de pedido no válido.'});
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found=await client.query('SELECT id,status,payment_status,commission_amount,service_fee_amount FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);
+    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Servicio no encontrado.'});}
+    const order=found.rows[0];
+    if(order.status!=='Completado'){await client.query('ROLLBACK');return res.status(409).json({error:'Solo se puede liquidar un servicio completado.'});}
+    if(order.payment_status==='Pagado'){await client.query('ROLLBACK');return res.status(409).json({error:'Este pago ya fue confirmado.'});}
+    const updated=await client.query("UPDATE orders SET payment_status='Pagado',payment_confirmed_at=NOW(),payment_confirmed_by='Administrador' WHERE id=$1 RETURNING id,payment_status,payment_confirmed_at,commission_amount,service_fee_amount",[req.params.id]);
+    await client.query('COMMIT');
+    const r=updated.rows[0];
+    res.json({...r,owner_total:Number((Number(r.commission_amount||0)+Number(r.service_fee_amount||0)).toFixed(2))});
+  } catch(err) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error(err);res.status(503).json({error:'No se pudo confirmar el pago.'});
+  } finally {client.release();}
+});
 
 app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
