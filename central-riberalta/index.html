@@ -219,6 +219,7 @@ async function loadAdminOrders(){
    const el=document.createElement('div');el.className='order';
    const title=document.createElement('b');title.textContent='#'+o.id+' · '+o.service+' · '+o.status;
    const info=document.createElement('p');info.className='small';info.textContent=(o.customer||'')+' · '+(o.phone||'')+' · Conductor: '+(o.driver||'Sin asignar')+' · '+new Date(o.created_at).toLocaleString();
+   el.append(title,info);
    if(o.status==='Completado'){
     const fee=Number(o.service_fee_amount||0),commission=Number(o.commission_amount||0),total=fee+commission;
     const settlement=document.createElement('p');settlement.className='small';
@@ -232,7 +233,7 @@ async function loadAdminOrders(){
    }
    const del=document.createElement('button');del.className='reject-button';del.textContent='ELIMINAR PEDIDO';
    del.onclick=async()=>{if(!confirm('¿Eliminar definitivamente el pedido #'+o.id+'? Esta acción no se puede deshacer.'))return;try{await api('/admin/orders/'+o.id,{method:'DELETE',headers:adminHeaders()});message('adminStatus','Pedido #'+o.id+' eliminado.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
-   el.append(title,info,del);list.append(el);
+   el.append(del);list.append(el);
   });
   message('adminStatus','Pedidos cargados: '+rows.length+'. Puedes eliminar el pedido que seleccionaste.');
  }catch(e){message('adminStatus',e.message)}
