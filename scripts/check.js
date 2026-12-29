@@ -33,4 +33,10 @@ for (const item of requiredFare) if (!server.includes(item)) throw new Error('Ta
 const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimated_km','finalFareHint','RECORRIDO GPS:'];
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
+
+const requiredDriverRegistration = ["app.post('/api/driver/whatsapp/send-code'", "app.post('/api/driver/whatsapp/verify-code'", "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_OTP_TEMPLATE", "identity_number", "driver_whatsapp_codes", "expires_at", "attempts+1"];
+for (const item of requiredDriverRegistration) if (!server.includes(item)) throw new Error('Registro WhatsApp del conductor: falta ' + item);
+for (const item of ['driverFirstName','driverLastName','driverIdentity','driverWhatsappCode','verifyDriverWhatsapp','ENVIAR CÓDIGO POR WHATSAPP']) if (!html.includes(item)) throw new Error('Formulario simple del conductor: falta ' + item);
+if (html.includes('driverPassword')) throw new Error('El registro nuevo no debe pedir contraseña.');
+
 console.log('OK: sintaxis, seguimiento GPS, códigos personales, liquidación 10% + tarifa variable, sin recargas ni saldo obligatorio, cancelación sin descuento, valoraciones y prioridad.');
