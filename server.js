@@ -80,7 +80,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS login_phone TEXT, ADD COLUMN IF NOT EXISTS password_hash TEXT`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_login_phone_unique ON drivers(login_phone) WHERE login_phone IS NOT NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_whatsapp_phone_unique ON drivers(whatsapp_phone) WHERE whatsapp_phone IS NOT NULL`);
-  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS first_name TEXT, ADD COLUMN IF NOT EXISTS last_name TEXT, ADD COLUMN IF NOT EXISTS identity_number TEXT`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS first_name TEXT, ADD COLUMN IF NOT EXISTS last_name TEXT, ADD COLUMN IF NOT EXISTS identity_number TEXT, ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'approved'`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_identity_number_unique ON drivers(identity_number) WHERE identity_number IS NOT NULL`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_whatsapp_codes (
     phone TEXT PRIMARY KEY, purpose TEXT NOT NULL CHECK (purpose IN ('register','login')),
@@ -343,7 +343,7 @@ app.post('/api/driver/register-request', async (req,res) => {
     const codeHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
     if(matches.rowCount===1){
       await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,device_token_hash=NULL,
+        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',device_token_hash=NULL,
         online_seen_at=NULL,updated_at=NOW() WHERE id=$7`,
         [name,firstName,lastName,identity,codeHash,phone,matches.rows[0].id]);
     } else {
@@ -939,7 +939,7 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL OR login_phone IS NOT NULL) AS has_password,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until,online_seen_at FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL OR login_phone IS NOT NULL) AS has_password,approval_status,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until,online_seen_at FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
@@ -999,10 +999,19 @@ app.post('/api/admin/drivers/:id/violation', requireOwner, async (req,res) => {
   finally{client.release();}
 });
 
+app.patch('/api/admin/drivers/:id/reject', requireOwner, async (req,res) => {
+  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({error:'Conductor no válido.'});
+  try {
+    const result=await pool.query("UPDATE drivers SET active=FALSE,approval_status='rejected',device_token_hash=NULL,updated_at=NOW() WHERE id=$1 AND active=FALSE RETURNING id,name",[req.params.id]);
+    if(!result.rowCount)return res.status(409).json({error:'Solo se pueden rechazar solicitudes que aún no fueron aprobadas.'});
+    res.json({id:result.rows[0].id,name:result.rows[0].name,approval_status:'rejected'});
+  } catch(err){console.error(err);res.status(503).json({error:'No se pudo rechazar la solicitud.'});}
+});
+
 app.patch('/api/admin/drivers/:id/active', requireOwner, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Cambio de estado no válido.' });
   try {
-    const result = await pool.query('UPDATE drivers SET active=$1,updated_at=NOW() WHERE id=$2 RETURNING id,name,active,paid_until', [req.body.active,req.params.id]);
+    const result = await pool.query("UPDATE drivers SET active=$1,approval_status=CASE WHEN $1 THEN 'approved' ELSE 'pending' END,updated_at=NOW() WHERE id=$2 RETURNING id,name,active,paid_until,approval_status", [req.body.active,req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Conductor no encontrado.' });
     res.json(result.rows[0]);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cambiar el estado.' }); }
