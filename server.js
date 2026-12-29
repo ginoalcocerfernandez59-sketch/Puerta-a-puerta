@@ -899,14 +899,14 @@ app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
 app.post('/api/admin/drivers', requireOwner, async (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   if (!name || name.length > 80) return res.status(400).json({ error: 'Escribe un nombre de hasta 80 caracteres.' });
-  const code = crypto.randomBytes(5).toString('hex').toUpperCase();
-  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  // code_hash se conserva por compatibilidad con la base de datos, pero ya no se genera ni entrega un código de acceso al conductor.
+  const internalHash = crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
   try {
-    const result = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,paid_until', [name,codeHash]);
-    res.status(201).json({ ...result.rows[0], code, message: 'Código creado. Entrégalo en privado; no se volverá a mostrar.' });
+    const result = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,paid_until', [name,internalHash]);
+    res.status(201).json({ ...result.rows[0], message: 'Conductor registrado. El acceso se verifica por WhatsApp; no requiere código personal.' });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Ya existe un conductor con ese nombre.' });
-    console.error(err); res.status(503).json({ error: 'No se pudo crear el código.' });
+    console.error(err); res.status(503).json({ error: 'No se pudo registrar el conductor.' });
   }
 });
 
