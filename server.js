@@ -257,6 +257,13 @@ app.post('/api/driver/login',async(req,res)=>{
  }catch(err){console.error('Ingreso de conductor:',err);res.status(503).json({error:'No se pudo iniciar sesión. Intenta nuevamente.'})}
 });
 
+app.post('/api/driver/offline', requireDriver, async (req,res) => {
+  try {
+    await pool.query('UPDATE drivers SET online_seen_at=NULL,updated_at=NOW() WHERE id=$1',[req.driverAccount.id]);
+    res.json({ok:true,online:false});
+  } catch(err){console.error('Desconexión de conductor:',err);res.status(503).json({error:'No se pudo registrar la desconexión.'});}
+});
+
 app.post('/api/driver/presence', requireDriver, async (req,res) => {
   const {latitude,longitude,city='Riberalta'}=req.body||{};
   if(!Number.isFinite(latitude)||latitude < -90||latitude > 90||!Number.isFinite(longitude)||longitude < -180||longitude > 180||!cities.has(city))
