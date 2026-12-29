@@ -12,7 +12,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-key, x-driver-name, x-customer-phone, x-admin-key');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-name, x-customer-phone, x-admin-key');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -28,7 +28,6 @@ const pool = new Pool({
 const services = new Set(['Taxi Auto', 'Taxi Moto', 'Delivery']);
 const cities = new Set(['Riberalta', 'Guayaramerín', 'Trinidad']);
 const adminKey = process.env.ADMIN_KEY;
-const driverKey = process.env.DRIVER_KEY;
 const ownerPanelKey = process.env.OWNER_PANEL_KEY || adminKey;
 
 async function initDb() {
@@ -149,34 +148,37 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-async function findDriverAccount(name, code) {
-  if (!name || !code) return null;
-  // Los códigos se generan en mayúsculas; aceptar minúsculas al ingresarlos.
-  const normalizedCode = String(code).trim().toUpperCase();
-  const codeHash = crypto.createHash('sha256').update(normalizedCode).digest('hex');
-  // Comparar nombres sin distinguir tildes (Fernandez/Fernández).
+async function findDriverAccount(name) {
+  if (!name) return null;
+  // Identificar al conductor por su nombre, sin solicitar código.
   const result = await pool.query(
     `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until
      FROM drivers
      WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
            LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
-       AND code_hash=$2
      LIMIT 1`,
-    [String(name).trim(), codeHash]
+    [String(name).trim()]
   );
   return result.rows[0] || null;
 }
 async function requireDriver(req, res, next) {
   const name = (req.get('x-driver-name') || '').trim();
-  const code = (req.get('x-driver-key') || '').trim();
-  if (!name || !code) return res.status(400).json({ error: 'Ingresa tu nombre y tu código personal.' });
+  if (!name) return res.status(400).json({ error: 'Ingresa tu nombre de conductor.' });
   try {
-    const account = await findDriverAccount(name, code);
-    if (!account && driverKey && code === driverKey) {
-      req.driverAccount = { name, active: true, paid: true, legacy: true };
-      return next();
+    let account = await findDriverAccount(name);
+    if (!account) {
+      // Crear automáticamente el perfil la primera vez; el código interno no se muestra ni se solicita.
+      const internalCode = crypto.randomBytes(32).toString('hex');
+      const codeHash = crypto.createHash('sha256').update(internalCode).digest('hex');
+      try {
+        const created = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until', [name, codeHash]);
+        account = created.rows[0] || null;
+      } catch (createErr) {
+        if (createErr.code !== '23505') throw createErr;
+        account = await findDriverAccount(name);
+      }
     }
-    if (!account || !account.active) return res.status(401).json({ error: 'Código de conductor no válido o cuenta desactivada.' });
+    if (!account || !account.active) return res.status(401).json({ error: 'Tu cuenta de conductor está desactivada. Comunícate con CENTRAL RIBERALTA.' });
     if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
     if (account.rule_blocked_until && new Date(account.rule_blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Cuenta suspendida por incumplimiento del reglamento. Podrás conectarte nuevamente: ' + new Date(account.rule_blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.rule_blocked_until });
     req.driverAccount = account;
@@ -305,7 +307,6 @@ app.post('/api/orders/:id/cancel-passenger', async (req, res) => {
 app.get('/api/orders', async (req, res) => {
   try {
     const driverName = (req.get('x-driver-name') || '').trim();
-    const driverCode = (req.get('x-driver-key') || '').trim();
     const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
     const { service, status, city } = req.query;
     const where = [];
@@ -314,9 +315,8 @@ app.get('/api/orders', async (req, res) => {
     if (service && !services.has(service)) return res.status(400).json({ error: 'Filtro de servicio no válido.' });
     if (city && !cities.has(city)) return res.status(400).json({ error: 'Filtro de ciudad no válido.' });
     if (driverName) {
-      const account = await findDriverAccount(driverName, driverCode);
-      const legacy = !account && driverKey && driverCode === driverKey;
-      if (!legacy && (!account || !account.active)) return res.status(401).json({ error: 'Código de conductor no válido.' });
+      const account = await findDriverAccount(driverName);
+      if (!account || !account.active) return res.status(401).json({ error: 'Cuenta de conductor no válida o desactivada.' });
       if (account) {
         if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
         if (!account.service_types || !account.service_types.length || !account.vehicle_type) return res.status(403).json({ error: 'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.' });
@@ -350,9 +350,8 @@ function validOrderId(id) { return /^\d+$/.test(id); }
 
 async function authorizeOrderParty(req, res) {
   const driverName = (req.get('x-driver-name') || '').trim();
-  const driverCode = (req.get('x-driver-key') || '').trim();
-  const driverAccount = await findDriverAccount(driverName, driverCode);
-  const isDriver = Boolean((driverAccount && driverAccount.active) || (driverName && driverKey && driverCode === driverKey));
+  const driverAccount = await findDriverAccount(driverName);
+  const isDriver = Boolean(driverAccount && driverAccount.active);
   const phone = (req.get('x-customer-phone') || '').trim();
   if (isDriver && driverName) {
     const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND driver=$2', [req.params.id, driverName]);
