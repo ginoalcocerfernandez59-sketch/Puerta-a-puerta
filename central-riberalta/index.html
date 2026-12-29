@@ -318,7 +318,7 @@ async function loadOrders(){
   localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
   startGPS();
  }catch(e){
-  const errText=String(e.message||e);if(/teléfono no está registrado|no tiene acceso activo|registra nuevamente el dispositivo|no se pudieron validar|sesión/i.test(errText)){localStorage.removeItem('central-driver-online');localStorage.removeItem('central-driver-device');$('driverAccountFields').classList.remove('hidden');$('driverAccountFields').classList.remove('hidden');$('driverLoginButton').textContent='ENVIAR CÓDIGO PARA INGRESAR';message('ds','Tu sesión anterior ya no es válida. Vuelve a verificar tu WhatsApp. '+errText);}else message('ds','No se pudieron validar tus datos o guardar tus servicios: '+errText);return;
+  const errText=String(e.message||e);if(/teléfono no está registrado|no tiene acceso activo|registra nuevamente el dispositivo|no se pudieron validar|sesión/i.test(errText)){localStorage.removeItem('central-driver-online');localStorage.removeItem('central-driver-device');$('driverAccountFields').classList.remove('hidden');$('driverAccountFields').classList.remove('hidden');$('driverLoginButton').textContent='CONECTARSE EN LÍNEA';message('ds','Tu sesión anterior ya no es válida. Ingresa nuevamente con tu número de WhatsApp y carnet de identidad. '+errText);}else message('ds','No se pudieron validar tus datos o guardar tus servicios: '+errText);return;
  }
  try{await refreshWallet();refreshRechargeStatus();}catch(e){}
  if(!activeOrder){try{const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');if(saved&&saved.driver===$('driverName').value.trim()){activeOrder=saved;showDriverRoute(saved);startGPS();}}catch{}}
