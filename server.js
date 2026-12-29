@@ -824,7 +824,7 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,active,(password_hash IS NOT NULL) AS has_password,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,active,(password_hash IS NOT NULL) AS has_password,login_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
