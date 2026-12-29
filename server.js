@@ -74,8 +74,9 @@ async function initDb() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
-  // Permitir que conductores antiguos vuelvan a registrarse aunque compartan nombre.
+  // Permitir re-registros aunque existan conductores con el mismo nombre.
+  // Eliminar primero el índice antiguo: crearlo antes del DROP hace fallar el arranque
+  // cuando la base ya contiene nombres repetidos.
   await pool.query(`DROP INDEX IF EXISTS drivers_name_lower_unique`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS device_token_hash TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT`);
