@@ -256,6 +256,7 @@ app.post('/api/driver/whatsapp/send-code',async(req,res)=>{
  const purpose=req.body?.purpose==='login'?'login':'register';
  const phone=normalizeDriverPhone(req.body?.phone);
  const firstName=String(req.body?.first_name||'').trim(),lastName=String(req.body?.last_name||'').trim();
+ if(!process.env.WHATSAPP_ACCESS_TOKEN||!process.env.WHATSAPP_PHONE_NUMBER_ID||!process.env.WHATSAPP_OTP_TEMPLATE)return res.status(503).json({error:'La verificación está preparada, pero falta conectar WhatsApp Business de CENTRAL RIBERALTA.'});
  const identity=String(req.body?.identity_number||'').replace(/[\s-]/g,'').toUpperCase();
  if(!phone)return res.status(400).json({error:'Escribe un número de WhatsApp válido con 8 dígitos.'});
  if(purpose==='register'&&(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)))
@@ -301,9 +302,9 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
    const name=(otp.first_name+' '+otp.last_name).trim();
    const internal=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
    const created=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
-    VALUES($1,$2,$3,$4,$5,$6,$6,FALSE) RETURNING id,name`,
+    VALUES($1,$2,$3,$4,$5,$6,$6,TRUE) RETURNING id,name`,
     [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone]);
-   return res.status(201).json({ok:true,pending:true,driver:created.rows[0],message:'WhatsApp verificado. Registro completado; espera la aprobación de CENTRAL RIBERALTA.'});
+   const token=await issueDriverToken(created.rows[0].id);return res.status(201).json({ok:true,token,driver:{...created.rows[0],active:true},message:'WhatsApp verificado. Tu registro está completo. Ya puedes elegir tu vehículo y conectarte.'});
   }
   const account=await pool.query('SELECT id,name,active,vehicle_type,service_types FROM drivers WHERE login_phone=$1 OR whatsapp_phone=$1 LIMIT 1',[phone]);
   const d=account.rows[0];
@@ -882,7 +883,7 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL) AS has_password,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL OR login_phone IS NOT NULL) AS has_password,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
