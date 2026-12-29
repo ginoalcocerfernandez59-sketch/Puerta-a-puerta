@@ -331,15 +331,29 @@ app.post('/api/driver/register-request', async (req,res) => {
     return res.status(400).json({error:'Completa nombre, apellido, carnet válido y WhatsApp de 8 dígitos.'});
   const name=(firstName+' '+lastName).trim();
   try {
-    const duplicate=await pool.query('SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 LIMIT 1',[identity,phone]);
-    if(duplicate.rowCount)return res.status(409).json({error:'Ese carnet o WhatsApp ya tiene una solicitud o cuenta registrada.'});
+    // Re-registration is open to every driver. Reuse the existing account when
+    // the identity/phone point to exactly one record; require admin review if
+    // those details point to different old accounts.
+    const matches=await pool.query(
+      'SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 ORDER BY id LIMIT 2',
+      [identity,phone]
+    );
+    if(matches.rowCount>1)
+      return res.status(409).json({error:'Tus datos aparecen en más de una cuenta anterior. CENTRAL RIBERALTA debe unificarlas desde administración.'});
     const codeHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
-    await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
-      VALUES($1,$2,$3,$4,$5,$6,$6,FALSE)`,[name,firstName,lastName,identity,codeHash,phone]);
-    return res.status(201).json({ok:true,message:'Solicitud recibida. CENTRAL RIBERALTA revisará tus datos y deberá aprobar tu cuenta antes de que puedas conectarte.'});
+    if(matches.rowCount===1){
+      await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
+        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,device_token_hash=NULL,
+        online_seen_at=NULL,updated_at=NOW() WHERE id=$7`,
+        [name,firstName,lastName,identity,codeHash,phone,matches.rows[0].id]);
+    } else {
+      await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
+        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE)`,[name,firstName,lastName,identity,codeHash,phone]);
+    }
+    return res.status(200).json({ok:true,message:'Nuevo registro recibido. Tu cuenta anterior fue reiniciada y CENTRAL RIBERALTA debe aprobar nuevamente tu solicitud antes de conectarte.'});
   } catch(err) {
-    if(err.code==='23505')return res.status(409).json({error:'El carnet, WhatsApp o nombre ya está registrado.'});
-    console.error('Solicitud de registro:',err);return res.status(503).json({error:'No se pudo guardar la solicitud. Intenta nuevamente.'});
+    if(err.code==='23505')return res.status(409).json({error:'Uno de esos datos está asociado a otra cuenta. CENTRAL RIBERALTA debe revisarlo desde administración.'});
+    console.error('Solicitud de registro:',err);return res.status(503).json({error:'No se pudo guardar el nuevo registro. Intenta nuevamente.'});
   }
 });
 app.post('/api/driver/login-simple', async (req,res) => {
