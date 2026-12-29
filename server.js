@@ -323,6 +323,38 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
   res.json({ok:true,token,driver:{id:d.id,name:d.name,active:d.active,vehicle_type:d.vehicle_type,service_types:d.service_types}});
  }catch(err){if(err.code==='23505')return res.status(409).json({error:'El carnet, WhatsApp o nombre ya está registrado.'});console.error('Verificación de código:',err);res.status(503).json({error:'No se pudo completar la verificación.'});}
 });
+app.post('/api/driver/register-request', async (req,res) => {
+  const firstName=String(req.body?.first_name||'').trim(), lastName=String(req.body?.last_name||'').trim();
+  const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
+  const phone=normalizeDriverPhone(req.body?.phone);
+  if(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)||!phone)
+    return res.status(400).json({error:'Completa nombre, apellido, carnet válido y WhatsApp de 8 dígitos.'});
+  const name=(firstName+' '+lastName).trim();
+  try {
+    const duplicate=await pool.query('SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 LIMIT 1',[identity,phone]);
+    if(duplicate.rowCount)return res.status(409).json({error:'Ese carnet o WhatsApp ya tiene una solicitud o cuenta registrada.'});
+    const codeHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
+    await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
+      VALUES($1,$2,$3,$4,$5,$6,$6,FALSE)`,[name,firstName,lastName,identity,codeHash,phone]);
+    return res.status(201).json({ok:true,message:'Solicitud recibida. CENTRAL RIBERALTA revisará tus datos y deberá aprobar tu cuenta antes de que puedas conectarte.'});
+  } catch(err) {
+    if(err.code==='23505')return res.status(409).json({error:'El carnet, WhatsApp o nombre ya está registrado.'});
+    console.error('Solicitud de registro:',err);return res.status(503).json({error:'No se pudo guardar la solicitud. Intenta nuevamente.'});
+  }
+});
+app.post('/api/driver/login-simple', async (req,res) => {
+  const phone=normalizeDriverPhone(req.body?.phone);
+  const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
+  if(!phone||!/^[A-Z0-9]{5,20}$/.test(identity))return res.status(400).json({error:'Ingresa tu WhatsApp y carnet de identidad.'});
+  try {
+    const found=await pool.query('SELECT id,name,active FROM drivers WHERE (login_phone=$1 OR whatsapp_phone=$1) AND identity_number=$2 LIMIT 1',[phone,identity]);
+    const driver=found.rows[0];
+    if(!driver)return res.status(401).json({error:'No encontramos una cuenta con esos datos. Revisa tu WhatsApp y carnet.'});
+    if(!driver.active)return res.status(403).json({error:'Tu solicitud está pendiente de aprobación de CENTRAL RIBERALTA.'});
+    const token=await issueDriverToken(driver.id);
+    return res.json({ok:true,token,driver:{id:driver.id,name:driver.name,active:true}});
+  } catch(err){console.error('Ingreso de conductor:',err);return res.status(503).json({error:'No se pudo validar tu acceso.'});}
+});
 app.post('/api/driver/register',(_req,res)=>res.status(410).json({error:'El registro ahora se completa con nombre, apellido, carnet y verificación por WhatsApp.'}));
 app.post('/api/driver/login',(_req,res)=>res.status(410).json({error:'El ingreso ahora se verifica mediante un código enviado por WhatsApp.'}));
 
@@ -893,7 +925,7 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
   try {
-    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL OR login_phone IS NOT NULL) AS has_password,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until FROM drivers ORDER BY name ASC`);
+    const result = await pool.query(`SELECT id,name,first_name,last_name,identity_number,active,(whatsapp_phone IS NOT NULL OR login_phone IS NOT NULL) AS has_password,login_phone,whatsapp_phone,vehicle_type,service_types,wallet_balance,rule_violations,rule_blocked_until,online_seen_at FROM drivers ORDER BY name ASC`);
     res.json(result.rows);
   } catch (err) { console.error(err); res.status(503).json({ error: 'No se pudo cargar la lista de conductores.' }); }
 });
