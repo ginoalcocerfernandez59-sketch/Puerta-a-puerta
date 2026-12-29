@@ -274,10 +274,10 @@ app.post('/api/driver/whatsapp/send-code',async(req,res)=>{
    return res.status(429).json({error:'Espera 45 segundos antes de pedir otro código.'});
   const code=String(crypto.randomInt(0,1000000)).padStart(6,'0');
   const hash=crypto.createHash('sha256').update(phone+':'+code).digest('hex');
-  await pool.query(\`INSERT INTO driver_whatsapp_codes(phone,purpose,first_name,last_name,identity_number,code_hash,expires_at,attempts,last_sent_at)
+  await pool.query(`INSERT INTO driver_whatsapp_codes(phone,purpose,first_name,last_name,identity_number,code_hash,expires_at,attempts,last_sent_at)
    VALUES($1,$2,$3,$4,$5,$6,NOW()+INTERVAL '5 minutes',0,NOW())
    ON CONFLICT(phone) DO UPDATE SET purpose=EXCLUDED.purpose,first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
-   identity_number=EXCLUDED.identity_number,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()\`,
+   identity_number=EXCLUDED.identity_number,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()`,
    [phone,purpose,firstName||null,lastName||null,identity||null,hash]);
   await sendWhatsAppOtp(phone,code);
   res.json({ok:true,message:'Código enviado por WhatsApp. Revisa tus mensajes; vence en 5 minutos.'});
@@ -300,8 +300,8 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
   if(otp.purpose==='register'){
    const name=(otp.first_name+' '+otp.last_name).trim();
    const internal=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
-   const created=await pool.query(\`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
-    VALUES($1,$2,$3,$4,$5,$6,$6,FALSE) RETURNING id,name\`,
+   const created=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
+    VALUES($1,$2,$3,$4,$5,$6,$6,FALSE) RETURNING id,name`,
     [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone]);
    return res.status(201).json({ok:true,pending:true,driver:created.rows[0],message:'WhatsApp verificado. Registro completado; espera la aprobación de CENTRAL RIBERALTA.'});
   }
