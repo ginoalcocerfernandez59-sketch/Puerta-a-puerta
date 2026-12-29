@@ -76,6 +76,9 @@ async function initDb() {
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS device_token_hash TEXT`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_whatsapp_phone_unique ON drivers(whatsapp_phone) WHERE whatsapp_phone IS NOT NULL`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS driver_login_codes (phone TEXT PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
@@ -153,7 +156,7 @@ async function findDriverAccount(name) {
   if (!name) return null;
   // Identificar al conductor por su nombre, sin solicitar código.
   const result = await pool.query(
-    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until
+    `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,whatsapp_phone,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until
      FROM drivers
      WHERE LOWER(translate(name,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
            LOWER(translate($1,'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))
@@ -215,22 +218,58 @@ app.post('/api/fare-quote', async (req,res) => {
   }catch(err){console.error('Cotización de tarifa:',err);res.status(503).json({error:'No se pudo calcular la ruta por calles. Intenta nuevamente.'});}
 });
 
-app.post('/api/driver/session', async (req, res) => {
+function normalizeDriverPhone(value) {
+  let phone = String(value || '').replace(/[\\s()-]/g, '');
+  if (/^\\d{8}$/.test(phone)) phone = '+591' + phone;
+  else if (/^591\\d{8}$/.test(phone)) phone = '+' + phone;
+  if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return null;
+  return phone;
+}
+async function sendDriverWhatsAppCode(phone, code) {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const template = process.env.WHATSAPP_OTP_TEMPLATE || 'central_driver_login';
+  const language = process.env.WHATSAPP_OTP_LANGUAGE || 'es';
+  if (!token || !phoneNumberId) throw new Error('Falta conectar WhatsApp Business API en el servidor.');
+  const version = process.env.WHATSAPP_API_VERSION || 'v23.0';
+  const response = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      to: phone.replace('+', ''),
+      type: 'template',
+      template: {
+        name: template,
+        language: { code: language },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }]
+      }
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error('WhatsApp Cloud API:', result);
+    throw new Error('WhatsApp no pudo enviar el código. Verifica la plantilla aprobada y la conexión Business.');
+  }
+  return result;
+}
+
+app.post('/api/driver/send-code', async (req, res) => {
   const name = String(req.body?.name || '').trim();
-  const existingToken = String(req.get('x-driver-device') || '').trim();
+  const phone = normalizeDriverPhone(req.body?.phone);
   if (!name || name.length > 100) return res.status(400).json({ error: 'Ingresa tu nombre de conductor.' });
+  if (!phone) return res.status(400).json({ error: 'Ingresa un WhatsApp válido con código de país. En Bolivia puedes escribir tus 8 dígitos.' });
   try {
-    if (/^[a-f0-9]{64}$/i.test(existingToken)) {
-      const hash = crypto.createHash('sha256').update(existingToken).digest('hex');
-      const existing = await pool.query('SELECT id,name,active,vehicle_type,service_types FROM drivers WHERE device_token_hash=$1 LIMIT 1', [hash]);
-      if (existing.rowCount && existing.rows[0].active) return res.json({ token: existingToken, driver: existing.rows[0], remembered: true });
-    }
+    const recent = await pool.query('SELECT last_sent_at FROM driver_login_codes WHERE phone=$1', [phone]);
+    if (recent.rowCount && Date.now() - new Date(recent.rows[0].last_sent_at).getTime() < 60000)
+      return res.status(429).json({ error: 'Espera un minuto antes de solicitar otro código.' });
     let account = await findDriverAccount(name);
     if (!account) {
       const internalCode = crypto.randomBytes(32).toString('hex');
       const codeHash = crypto.createHash('sha256').update(internalCode).digest('hex');
       try {
-        const created = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,vehicle_type,service_types', [name, codeHash]);
+        const created = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,whatsapp_phone', [name, codeHash]);
         account = created.rows[0];
       } catch (err) {
         if (err.code !== '23505') throw err;
@@ -238,13 +277,56 @@ app.post('/api/driver/session', async (req, res) => {
       }
     }
     if (!account || !account.active) return res.status(401).json({ error: 'Tu cuenta de conductor está desactivada. Comunícate con CENTRAL RIBERALTA.' });
+    if (account.whatsapp_phone && account.whatsapp_phone !== phone)
+      return res.status(409).json({ error: 'Este conductor ya tiene otro WhatsApp registrado. Comunícate con CENTRAL RIBERALTA para cambiarlo.' });
+    const other = await pool.query('SELECT id FROM drivers WHERE whatsapp_phone=$1 AND id<>$2 LIMIT 1', [phone, account.id]);
+    if (other.rowCount) return res.status(409).json({ error: 'Este WhatsApp ya está vinculado a otro conductor.' });
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const codeHash = crypto.createHash('sha256').update(phone + ':' + code + ':' + (process.env.OTP_PEPPER || adminKey || 'central-riberalta')).digest('hex');
+    await pool.query(
+      `INSERT INTO driver_login_codes(phone,driver_id,code_hash,expires_at,attempts,last_sent_at)
+       VALUES($1,$2,$3,NOW()+INTERVAL '5 minutes',0,NOW())
+       ON CONFLICT(phone) DO UPDATE SET driver_id=EXCLUDED.driver_id,code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()`,
+      [phone, account.id, codeHash]
+    );
+    await sendDriverWhatsAppCode(phone, code);
+    res.json({ ok: true, phone_hint: phone.slice(0, 4) + '••••' + phone.slice(-2), expires_in: 300 });
+  } catch (err) {
+    console.error('Envío de código WhatsApp:', err);
+    res.status(503).json({ error: err.message.includes('Falta conectar') ? err.message : 'No se pudo enviar el código por WhatsApp. Intenta nuevamente más tarde.' });
+  }
+});
+
+app.post('/api/driver/verify-code', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const phone = normalizeDriverPhone(req.body?.phone);
+  const code = String(req.body?.code || '').trim();
+  if (!name || !phone || !/^\\d{6}$/.test(code)) return res.status(400).json({ error: 'Revisa tu nombre, WhatsApp y código de 6 dígitos.' });
+  try {
+    const found = await pool.query(
+      `SELECT c.driver_id,c.code_hash,c.expires_at,c.attempts,d.name,d.active,d.whatsapp_phone,d.vehicle_type,d.service_types
+       FROM driver_login_codes c JOIN drivers d ON d.id=c.driver_id WHERE c.phone=$1 LIMIT 1`, [phone]
+    );
+    const row = found.rows[0];
+    if (!row || !row.active || row.name.toLowerCase() !== name.toLowerCase())
+      return res.status(401).json({ error: 'No hay un código válido para ese conductor y WhatsApp.' });
+    if (new Date(row.expires_at).getTime() < Date.now())
+      return res.status(401).json({ error: 'El código venció. Solicita uno nuevo por WhatsApp.' });
+    if (row.attempts >= 5) return res.status(429).json({ error: 'Superaste los intentos. Solicita un código nuevo.' });
+    const expected = crypto.createHash('sha256').update(phone + ':' + code + ':' + (process.env.OTP_PEPPER || adminKey || 'central-riberalta')).digest('hex');
+    if (expected !== row.code_hash) {
+      await pool.query('UPDATE driver_login_codes SET attempts=attempts+1 WHERE phone=$1', [phone]);
+      return res.status(401).json({ error: 'Código incorrecto. Revisa el mensaje de WhatsApp.' });
+    }
+    await pool.query('UPDATE drivers SET whatsapp_phone=$1,updated_at=NOW() WHERE id=$2 AND (whatsapp_phone IS NULL OR whatsapp_phone=$1)', [phone, row.driver_id]);
     const token = crypto.randomBytes(32).toString('hex');
     const hash = crypto.createHash('sha256').update(token).digest('hex');
-    await pool.query('UPDATE drivers SET device_token_hash=$1,updated_at=NOW() WHERE id=$2', [hash, account.id]);
-    res.json({ token, driver: { id: account.id, name: account.name, active: account.active, vehicle_type: account.vehicle_type, service_types: account.service_types }, remembered: false });
+    await pool.query('UPDATE drivers SET device_token_hash=$1,updated_at=NOW() WHERE id=$2', [hash, row.driver_id]);
+    await pool.query('DELETE FROM driver_login_codes WHERE phone=$1', [phone]);
+    res.json({ token, driver: { id: row.driver_id, name: row.name, active: row.active, vehicle_type: row.vehicle_type, service_types: row.service_types } });
   } catch (err) {
-    console.error('Registro de teléfono del conductor:', err);
-    res.status(503).json({ error: 'No se pudo registrar este teléfono. Intenta nuevamente.' });
+    console.error('Verificación WhatsApp:', err);
+    res.status(503).json({ error: 'No se pudo verificar el código. Intenta nuevamente.' });
   }
 });
 
