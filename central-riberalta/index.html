@@ -78,26 +78,7 @@
 </div>
 </section>
 
-\n<section class="card" id="adminEntry">
-<button type="button" class="primary" style="width:100%" onclick="toggleAdminPanel()">⚙️ ADMINISTRAR CONDUCTORES</button>
-<div id="adminPanel" class="hidden">
-<h2>Registro de conductores</h2>
-<p class="hint">Revisa los registros, aprueba a los conductores y administra sus cuentas desde aquí.</p>
-<label class="small" for="adminKey">Clave de administrador</label>
-<input id="adminKey" class="field" type="password" autocomplete="current-password" placeholder="Ingresa tu clave privada">
-<button type="button" class="primary" style="width:100%" onclick="loadAdminDrivers()">VER REGISTROS</button>
-<div class="divider"></div>
-<h3>Registrar conductor</h3>
-<input id="newDriverName" class="field" placeholder="Nombre completo del conductor">
-<button type="button" style="width:100%" onclick="createDriver()">AGREGAR CONDUCTOR</button>
-<div id="newDriverResult" class="status hidden" aria-live="polite"></div>
-<h3>Solicitudes y cuentas</h3>
-<input id="adminDriverSearch" class="field" placeholder="Buscar por nombre o celular" oninput="filterAdminDrivers()">
-<select id="adminDriverFilter" class="field" onchange="filterAdminDrivers()"><option value="Todos">Todos los conductores</option><option value="Pendiente">Pendientes de aprobación</option><option value="Activo">Aprobados y activos</option><option value="Desactivado">Desactivados</option></select>
-<div id="adminDrivers"><p class="hint">Pulsa VER REGISTROS para cargar las solicitudes.</p></div>
-<div id="adminStatus" class="status" aria-live="polite">Esperando acceso de administrador.</div>
-</div>
-</section>
+\n
 <div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
