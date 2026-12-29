@@ -220,10 +220,10 @@ app.post('/api/fare-quote', async (req,res) => {
 });
 
 function normalizeDriverPhone(value) {
-  let phone = String(value || '').replace(/[\\s()-]/g, '');
-  if (/^\\d{8}$/.test(phone)) phone = '+591' + phone;
-  else if (/^591\\d{8}$/.test(phone)) phone = '+' + phone;
-  if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) return null;
+  let phone = String(value || '').replace(/[\s()-]/g, '');
+  if (/^\d{8}$/.test(phone)) phone = '+591' + phone;
+  else if (/^591\d{8}$/.test(phone)) phone = '+' + phone;
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
   return phone;
 }
 async function sendDriverWhatsAppCode(phone, code) {
