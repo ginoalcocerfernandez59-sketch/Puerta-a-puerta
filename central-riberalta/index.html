@@ -211,7 +211,7 @@ async function sendDriverRating(){
 }
 function driverHeaders(){return {'Content-Type':'application/json','x-driver-name':$('driverName').value.trim(),'x-driver-device':localStorage.getItem('central-driver-device')||''}}
 async function registerDriverDevice(){if(!localStorage.getItem('central-driver-device'))throw new Error('Primero ingresa con tu celular y contraseña.');localStorage.setItem('central-driver-name',$('driverName').value.trim());}
-async function registerDriverAccount(){
+async async function registerDriverAccount(){
  const name=$('driverName').value.trim(),phone=$('driverPhone').value.trim(),password=$('driverPassword').value;
  if(!name)return message('ds','Ingresa tu nombre completo.');if(!phone)return message('ds','Ingresa tu número de celular.');if(password.length<6)return message('ds','Crea una contraseña de al menos 6 caracteres.');
  $('sendDriverCode').disabled=true;
