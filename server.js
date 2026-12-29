@@ -75,6 +75,8 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
+  // Permitir que conductores antiguos vuelvan a registrarse aunque compartan nombre.
+  await pool.query(`DROP INDEX IF EXISTS drivers_name_lower_unique`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS device_token_hash TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS login_phone TEXT, ADD COLUMN IF NOT EXISTS password_hash TEXT`);
@@ -348,8 +350,8 @@ app.post('/api/driver/register-request', async (req,res) => {
         online_seen_at=NULL,updated_at=NOW() WHERE id=$7`,
         [name,firstName,lastName,identity,codeHash,phone,matches.rows[0].id]);
     } else {
-      await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
-        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE)`,[name,firstName,lastName,identity,codeHash,phone]);
+      await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
+        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending')`,[name,firstName,lastName,identity,codeHash,phone]);
     }
     return res.status(200).json({ok:true,message:'Nuevo registro recibido. Tu cuenta anterior fue reiniciada y CENTRAL RIBERALTA debe aprobar nuevamente tu solicitud antes de conectarte.'});
   } catch(err) {
