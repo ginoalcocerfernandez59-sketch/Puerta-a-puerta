@@ -282,7 +282,7 @@ app.post('/api/driver/whatsapp/send-code',async(req,res)=>{
    [phone,purpose,firstName||null,lastName||null,identity||null,hash]);
   await sendWhatsAppOtp(phone,code);
   res.json({ok:true,message:'Código enviado por WhatsApp. Revisa tus mensajes; vence en 5 minutos.'});
- }catch(err){console.error('Verificación WhatsApp:',err);res.status(err.message.includes('Falta configurar')?503:503).json({error:err.message||'No se pudo enviar el código de WhatsApp.'});}
+ }catch(err){await pool.query('DELETE FROM driver_whatsapp_codes WHERE phone=$1',[phone]).catch(()=>{});console.error('Verificación WhatsApp:',err);res.status(503).json({error:err.message||'No se pudo enviar el código de WhatsApp.'});}
 });
 app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
  const phone=normalizeDriverPhone(req.body?.phone),code=String(req.body?.code||'').trim();
