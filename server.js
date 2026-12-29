@@ -262,10 +262,7 @@ app.post('/api/driver/whatsapp/send-code',async(req,res)=>{
  if(purpose==='register'&&(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)))
   return res.status(400).json({error:'Completa nombre, apellido y carnet de identidad válido.'});
  try{
-  if(purpose==='register'){
-   const duplicate=await pool.query('SELECT id FROM drivers WHERE (login_phone=$1 OR whatsapp_phone=$1 OR identity_number=$2) LIMIT 1',[phone,identity]);
-   if(duplicate.rowCount)return res.status(409).json({error:'Ese WhatsApp o carnet ya está registrado. Si ya tienes cuenta, usa INGRESAR.'});
-  }else{
+  if(purpose!=='register'){
    const account=await pool.query('SELECT id,active FROM drivers WHERE login_phone=$1 OR whatsapp_phone=$1 LIMIT 1',[phone]);
    if(!account.rowCount)return res.status(404).json({error:'No encontramos una cuenta con ese WhatsApp. Primero completa tu registro.'});
    if(!account.rows[0].active)return res.status(403).json({error:'Tu registro está pendiente de aprobación de CENTRAL RIBERALTA.'});
@@ -301,17 +298,21 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
   if(otp.purpose==='register'){
    const name=(otp.first_name+' '+otp.last_name).trim();
    const internal=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
-   const existing=await pool.query('SELECT id,login_phone,whatsapp_phone,identity_number FROM drivers WHERE LOWER(name)=LOWER($1) LIMIT 1',[name]);
+   const matches=await pool.query(
+    'SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 ORDER BY id LIMIT 2',
+    [otp.identity_number,phone]
+   );
+   if(matches.rowCount>1)
+    return res.status(409).json({error:'Tus datos aparecen en más de una cuenta anterior. CENTRAL RIBERALTA debe unificarlas desde administración.'});
    let created;
-   if(existing.rowCount){
-    const prior=existing.rows[0];
-    if(prior.whatsapp_phone||prior.identity_number||(prior.login_phone&&prior.login_phone!==phone))
-     return res.status(409).json({error:'Ya existe un perfil con ese nombre. Comunícate con CENTRAL RIBERALTA para validar tus datos.'});
-    created=await pool.query(`UPDATE drivers SET first_name=$1,last_name=$2,identity_number=$3,login_phone=$4,whatsapp_phone=$4,active=FALSE,approval_status='pending',device_token_hash=NULL,online_seen_at=NULL,updated_at=NOW() WHERE id=$5 RETURNING id,name`,
-     [otp.first_name,otp.last_name,otp.identity_number,phone,prior.id]);
+   if(matches.rowCount===1){
+    created=await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
+      code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',
+      device_token_hash=NULL,online_seen_at=NULL,updated_at=NOW() WHERE id=$7 RETURNING id,name`,
+     [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone,matches.rows[0].id]);
    }else{
-    created=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active)
-     VALUES($1,$2,$3,$4,$5,$6,$6,TRUE) RETURNING id,name`,
+    created=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
+      VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending') RETURNING id,name`,
      [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone]);
    }
    return res.status(201).json({ok:true,driver:{...created.rows[0],active:false,approval_status:'pending'},message:'WhatsApp verificado. Tu solicitud quedó pendiente de aprobación por CENTRAL RIBERALTA.'});
