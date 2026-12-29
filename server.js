@@ -942,6 +942,31 @@ app.get('/api/driver/access', requireDriver, async (req,res) => {
   } catch (err) { console.error(err); res.status(503).json({error:'No se pudo consultar el perfil del conductor.'}); }
 });
 
+app.post('/api/admin/reset-all', requireOwner, async (_req,res) => {
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const removed={};
+    for (const table of ['orders','wallet_transactions','recharge_requests','driver_payments','driver_login_codes','driver_push_subscriptions','driver_rule_violations','driver_rejected_orders','passenger_sanctions']) {
+      const result=await client.query('DELETE FROM '+table);
+      removed[table]=result.rowCount;
+    }
+    const reset=await client.query(`UPDATE drivers SET
+      login_phone=NULL,password_hash=NULL,device_token_hash=NULL,whatsapp_phone=NULL,
+      wallet_balance=0,active=FALSE,paid_until=NULL,vehicle_type=NULL,service_types=ARRAY[]::TEXT[],
+      online_latitude=NULL,online_longitude=NULL,online_seen_at=NULL,
+      priority_score=100,completed_trips=0,rejected_requests=0,cancellation_count=0,
+      cancellation_blocks=0,blocked_until=NULL,rule_violations=0,rule_blocked_until=NULL,
+      rating_sum=0,rating_count=0,average_rating=5.00,updated_at=NOW()`);
+    await client.query('COMMIT');
+    res.json({ok:true,removed,drivers_reset:reset.rowCount,message:'Reinicio completado. Los perfiles se conservaron y los conductores deben registrarse nuevamente.'});
+  } catch(err) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Reinicio general CENTRAL RIBERALTA:',err);
+    res.status(503).json({error:'No se pudo completar el reinicio. No se aplicaron cambios.'});
+  } finally {client.release();}
+});
+
 app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
   try {
     const result = await pool.query(`
