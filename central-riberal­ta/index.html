@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#08734e"><meta name="description" content="Central Riberalta: solicita Taxi Auto, Taxi Moto o Delivery."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./logo.svg?v=central-logo-20261226b" type="image/svg+xml"><link rel="apple-touch-icon" href="./logo.svg?v=central-logo-20261226b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Central Riberalta"><title>CENTRAL RIBERALTA</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f1f6f3;color:#173b2d}header{background:#08734e;color:white;padding:14px;display:flex;gap:12px;align-items:center}header .brand{width:104px;height:104px;object-fit:contain;background:#fff;border-radius:18px;padding:3px;flex-shrink:0}header b{font-size:21px}main{max-width:850px;margin:auto;padding:12px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px;background:#dcebe3;color:#15543c;font-weight:700;flex:1;margin:4px 0;min-height:44px}.active,.primary{background:#08734e;color:white}.card{background:white;padding:14px;border-radius:15px;margin:12px 0;box-shadow:0 2px 10px #173b2d0d}#map,#driverMap{height:55vh;min-height:380px;max-height:560px;border-radius:14px;z-index:1;box-shadow:0 3px 14px #173b2d18}@media(max-width:600px){#map,#driverMap{height:56vh;min-height:390px;max-height:560px}}.hint{font-size:13px;color:#557064}.hidden{display:none!important}.status{padding:10px;background:#f5faf7;border-radius:10px;margin-top:8px;overflow-wrap:anywhere}.field{width:100%;padding:12px;border:1px solid #cbdcd2;border-radius:10px;margin:5px 0 10px;font:inherit}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#e5f2eb;font-size:12px;font-weight:700}.order{border:1px solid #dcebe3;border-radius:12px;padding:10px;margin:8px 0}
+.incoming-order{border:2px solid #08734e;background:#f5fbf7;padding:14px;margin:12px 0;box-shadow:0 4px 14px #08734e18}.incoming-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.incoming-kind{font-size:18px;font-weight:900;color:#075b3d}.incoming-fare{font-size:22px;font-weight:900;color:#08734e;margin:10px 0}.incoming-actions{display:flex;gap:8px;margin-top:12px}.incoming-actions button{min-width:0}.reject-button{background:#fbe8e8;color:#9b2424}.incoming-label{font-size:12px;font-weight:900;letter-spacing:.5px;color:#426a58}.small{font-size:13px}#wallet{background:#e7f5ec;border:2px solid #08734e;border-radius:16px;padding:18px 16px;margin:14px 0;color:#124b34;font-size:15px;font-weight:700;line-height:1.5;box-shadow:0 3px 12px #08734e18}#wallet .wallet-label{display:block;font-size:13px;letter-spacing:1px;color:#376b54;font-weight:900}#wallet .wallet-amount{display:block;font-size:clamp(30px,8vw,42px);line-height:1.15;font-weight:900;color:#08734e;margin:5px 0 8px;font-variant-numeric:tabular-nums}#wallet .wallet-note{display:block;font-size:13px;font-weight:600;color:#315b48}.maplabel{font-weight:700;margin:8px 0}
+#startupSplash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;background:linear-gradient(145deg,#08734e,#075b9b);color:#fff;text-align:center;transition:opacity .45s ease,visibility .45s ease}#startupSplash img{width:min(76vw,340px);height:min(76vw,340px);object-fit:contain;background:#fff;border:7px solid #fff;border-radius:50%;box-shadow:0 12px 38px #001d2c66}#startupSplash strong{font-size:clamp(25px,7vw,38px);font-weight:900;letter-spacing:.5px}#startupSplash span{font-size:15px;font-weight:700;letter-spacing:2px}#startupSplash.done{opacity:0;visibility:hidden;pointer-events:none}@media(prefers-reduced-motion:reduce){#startupSplash{transition:none}}@media(max-width:600px){.incoming-overlay{padding:14px}.incoming-panel{width:100%;max-height:94dvh;overflow:auto;padding:22px 16px;border-radius:18px}.incoming-panel h2{font-size:clamp(25px,7vw,34px)}.incoming-panel .incoming-fare{font-size:clamp(28px,8vw,38px)}.incoming-panel .incoming-actions{flex-direction:column}.incoming-panel .incoming-actions button{min-height:68px;font-size:19px}}.incoming-overlay{position:fixed;inset:0;z-index:100000;background:rgba(0,20,12,.94);display:flex;align-items:center;justify-content:center;padding:22px}.incoming-panel{width:min(100%,620px);background:#fff;border:5px solid #08734e;border-radius:24px;padding:28px;box-shadow:0 18px 70px #0008;text-align:center;color:#173b2d}.incoming-panel h2{margin:0 0 10px;color:#075b3d;font-size:32px}.incoming-panel .incoming-kind{font-size:23px}.incoming-panel .incoming-fare{font-size:36px}.incoming-panel .incoming-details{font-size:17px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;text-align:left;background:#f1f6f3;padding:14px;border-radius:12px}.incoming-panel .incoming-actions button{min-height:64px;font-size:18px}.incoming-safe{font-size:14px;color:#8b2e20;font-weight:800;margin:12px 0}
+.attention-panel{position:fixed!important;z-index:12000!important;left:50%!important;top:46%!important;transform:translate(-50%,-50%)!important;width:min(94vw,520px)!important;max-height:86dvh!important;overflow:auto!important;background:#fff!important;border:4px solid #08734e!important;border-radius:22px!important;padding:22px!important;box-shadow:0 12px 55px #001d2c88!important;text-align:center!important}
+.attention-panel h2,.attention-panel b{font-size:clamp(25px,7vw,36px)!important;font-weight:950!important;color:#075b3d!important;line-height:1.15!important}.attention-panel p{font-size:18px!important}.attention-panel button{font-size:18px!important;min-height:58px!important}
+#ratingPanel.attention-panel,#driverRatingPanel.attention-panel{top:50%!important}#finalFareDisplay{font-size:clamp(34px,10vw,48px);font-weight:950;color:#08734e;text-align:center;padding:14px;background:#e7f5ec;border-radius:16px;margin:12px 0}
+#driverResponseOverlay{position:fixed;inset:0;z-index:13000;background:#001d2ccc;display:flex;align-items:center;justify-content:center;padding:14px}#driverResponseCard{width:min(94vw,520px);background:#fff;border:4px solid #08734e;border-radius:22px;padding:24px;text-align:center;box-shadow:0 12px 55px #0008}#driverResponseCard h2{font-size:clamp(28px,8vw,40px);color:#075b3d;margin:8px 0}#driverResponseCard p{font-size:21px;font-weight:800}
+@media(max-width:600px){.attention-panel{top:46%!important;padding:18px!important}#driverResponseCard{padding:20px}}
+</style></head>
+<body>
+<div id="startupSplash" role="status" aria-label="Iniciando Central Riberalta"><img src="./logo.svg?v=central-logo-20261226b" alt="Logo CENTRAL RIBERALTA"><strong>CENTRAL RIBERALTA</strong><span>TAXI · DELIVERY · RIBERALTA - BENI</span></div><script>(function(){var splash=document.getElementById('startupSplash');window.setTimeout(function(){if(splash){splash.classList.add('done');window.setTimeout(function(){splash.remove()},500)}},2200)})();</script>
+<header><div><b>CENTRAL RIBERALTA</b><div>Taxi y Delivery · Riberalta, Beni</div></div></header>
+<main>
+<div class="tabs"><button id="tc" class="active" onclick="screen('c')">Cliente / Pasajero</button><button id="td" onclick="screen('d')">Conductor / Repartidor</button></div>
+<section id="c" class="card">
+<div class="maplabel">Mapa de <span id="customerMapCity">Riberalta</span> · toca para marcar origen y destino</div><div id="map"></div>
+<b>Solicitar servicio</b><p class="hint">Selecciona el servicio y marca en el mapa el punto de recogida y el destino. Puedes mover los marcadores.</p>
+<label class="small">Ciudad del servicio</label><select id="customerCity" class="field"><option value="Riberalta">Riberalta</option><option value="Guayaramerín">Guayaramerín</option><option value="Trinidad">Trinidad</option></select><label class="small">Tipo de servicio</label><select id="service" class="field"><option value="Taxi Auto">🚕 Taxi Auto</option><option value="Taxi Moto">🏍️ Taxi Moto</option><option value="Delivery">📦 Delivery</option></select>
+<label class="small">Tu nombre</label><input id="customer" class="field" placeholder="Nombre">
+<label class="small">Tu teléfono (para consultar tu solicitud)</label><input id="phone" class="field" inputmode="tel" placeholder="Número de celular">
+<div id="deliveryForm" class="card hidden" style="border:2px solid #08734e">
+ <b>📦 PEDIDO DELIVERY</b><p class="hint">Selecciona qué necesitas y completa los datos para el repartidor.</p>
+ <label class="small">¿Qué necesitas?</label>
+ <div class="actions" id="deliveryTypes">
+  <button type="button" class="delivery-type" data-type="Medicinas">💊 MEDICINAS</button>
+  <button type="button" class="delivery-type" data-type="Encomienda">📦 ENCOMIENDA</button>
+  <button type="button" class="delivery-type" data-type="Comida">🍽️ COMIDA</button>
+ </div>
+ <input id="deliveryType" type="hidden" value="">
+ <label class="small" for="deliveryDescription">¿Qué comida, medicamento o encomienda debemos recoger o comprar?</label>
+ <textarea id="deliveryDescription" class="field" rows="3" placeholder="Describe detalladamente qué necesitas..."></textarea>
+ <label class="small" for="deliveryFrom">¿De dónde se recoge o compra?</label>
+ <input id="deliveryFrom" class="field" placeholder="Tienda, farmacia, restaurante o lugar">
+ <label class="small" for="deliveryFor">¿A nombre de quién está?</label>
+ <input id="deliveryFor" class="field" placeholder="Nombre de la persona">
+ <label class="small" for="deliveryInstructions">Indicaciones adicionales</label>
+ <textarea id="deliveryInstructions" class="field" rows="2" placeholder="Referencias, detalles o instrucciones para el repartidor..."></textarea>
+</div>
+<div id="points" class="status">Origen: sin marcar · Destino: sin marcar</div><div id="fareEstimate" class="status" aria-live="polite">Tarifa estimada: marca recogida y destino para calcular por ruta de calles.</div><button id="retryFare" class="hidden" type="button" onclick="retryFareQuote()">Reintentar cálculo de tarifa</button><div class="small" id="onlineDriversStatus" role="status">Buscando conductores conectados…</div>
+
+<div class="actions"><button onclick="gpsOrigin()">Usar mi ubicación como origen</button><button onclick="resetPoints()">Borrar puntos</button></div>
+<button id="confirmOrder" class="primary" style="width:100%" onclick="requestService()">Pedir Taxi Auto</button>
+<div id="cs" class="status" aria-live="polite">Marca los dos puntos para solicitar tu servicio.</div>
+<div id="tracking" class="hidden"><div class="maplabel">Seguimiento de tu conductor</div><div id="customerTrack" class="status" aria-live="polite"></div><div id="customerLiveMap" class="status">Esperando que el conductor comparta su ubicación.</div><div id="arrivalResponsePanel" class="status attention-panel hidden"><b>¡Tu taxi acaba de llegar!</b><p class="hint">Confirma al conductor si ya estás saliendo o si ya subiste.</p><div class="actions"><button type="button" id="passengerLeaving" class="primary" onclick="sendArrivalResponse('Ya salgo')">YA SALGO</button><button type="button" id="passengerBoarded" onclick="sendArrivalResponse('Estoy arriba')">ESTOY ARRIBA</button></div><div id="arrivalResponseStatus" class="small" aria-live="polite"></div></div><button id="passengerFinishTrip" class="primary hidden" type="button" style="width:100%;margin-top:10px" onclick="passengerFinishTrip()">FINALIZAR VIAJE</button></div><div id="ratingPanel" class="card attention-panel hidden"><b>¿Cómo fue tu viaje?</b><div id="finalFareDisplay">TOTAL A PAGAR: Bs —</div><p class="hint">Tu opinión ayuda a mejorar CENTRAL RIBERALTA.</p><div id="ratingStars" class="actions" aria-label="Selecciona de 1 a 5 estrellas"></div><textarea id="ratingComment" class="field" rows="2" placeholder="Comentario (opcional)"></textarea><button id="sendRating" class="primary" type="button" style="width:100%" onclick="sendPassengerRating()">ENVIAR VALORACIÓN</button><div id="ratingStatus" class="status" aria-live="polite"></div><button id="closePassengerRating" class="primary hidden" type="button" style="width:100%" onclick="closePassengerRating()">CERRAR Y CONTINUAR</button></div><button id="cancelPassengerOrder" class="reject-button hidden" type="button" style="width:100%;margin-top:10px" onclick="cancelPassengerOrder()">CANCELAR PEDIDO Y HACER UNO NUEVO</button>
+<div id="passengerHistory" class="card"><b>Historial de tus pedidos</b><p class="hint">Tus viajes completados se muestran durante 24 horas y los pedidos cancelados durante 2 horas.</p><div id="passengerHistoryList" class="status">Ingresa tu teléfono para consultar tus pedidos anteriores.</div></div>
+</section>
+<section id="d" class="card hidden">
+<div class="maplabel">Mapa del conductor · <span id="driverMapCity">Riberalta</span></div><div id="driverMap"></div>
+<b>Panel del conductor</b>
+<div id="wallet" class="status" role="status" aria-live="polite">No necesitas recargar saldo. No se descuenta dinero de tu cuenta para aceptar ni completar servicios. El cobro de CENTRAL RIBERALTA se liquida por cada servicio completado.</div>
+
+<div class="actions"><button class="primary" onclick="navigateTo('pickup')">🧭 Navegar a recogida</button><button class="primary" onclick="navigateTo('destination')">🏁 Navegar al destino</button></div>
+<p class="hint">La navegación se abre en Google Maps. Activa el GPS para que tome tu ubicación actual como punto de partida.</p>
+<p class="hint">Ingresa tus datos para recibir solicitudes. Mantén el GPS activo mientras realizas el servicio.</p>
+<div id="driverAccountFields"><input id="driverName" type="hidden"><label class="small" for="driverFirstName">Nombre</label><input id="driverFirstName" class="field" maxlength="60" autocomplete="given-name" placeholder="Tu nombre"><label class="small" for="driverLastName">Apellido</label><input id="driverLastName" class="field" maxlength="60" autocomplete="family-name" placeholder="Tu apellido"><label class="small" for="driverIdentity">Carnet de identidad</label><input id="driverIdentity" class="field" maxlength="20" autocomplete="off" placeholder="Número de carnet"><label id="driverPhoneLabel" class="small" for="driverPhone">Número de WhatsApp</label><input id="driverPhone" class="field" type="tel" inputmode="tel" autocomplete="tel" placeholder="Ej.: 70000000"><button id="sendDriverCode" type="button" class="primary" style="width:100%">ENVIAR CÓDIGO POR WHATSAPP</button><label class="small" for="driverWhatsappCode">Código de verificación de WhatsApp</label><input id="driverWhatsappCode" class="field" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Código de 6 dígitos"><button id="verifyDriverWhatsapp" type="button" class="primary" style="width:100%">VERIFICAR Y COMPLETAR REGISTRO</button></div><div class="actions"><button id="driverLoginButton" type="button" class="primary" style="width:100%">ENVIAR CÓDIGO PARA INGRESAR</button><button id="driverDisconnectButton" type="button" class="reject-button" style="width:100%">DESCONECTARSE</button></div><label class="small">Ciudad donde vas a trabajar</label><select id="driverCity" class="field"><option value="Riberalta">Riberalta</option><option value="Guayaramerín">Guayaramerín</option><option value="Trinidad">Trinidad</option></select><label class="small">¿Con qué vehículo trabajas?</label><select id="driverVehicle" class="field" onchange="syncDriverServiceOptions()"><option value="Automóvil">🚕 Automóvil</option><option value="Moto">🏍️ Moto</option></select><label class="small">¿Qué servicios vas a atender? (puedes marcar varios)</label><div class="card" id="driverServices"><label><input type="checkbox" name="driverService" value="Taxi Auto"> 🚕 Taxi Auto</label><br><label><input type="checkbox" name="driverService" value="Taxi Moto"> 🏍️ Taxi Moto</label><br><label><input type="checkbox" name="driverService" value="Delivery"> 📦 Delivery</label></div>
+
+<div class="actions"><button class="primary" onclick="loadOrders()">Ver solicitudes</button><button onclick="startGPS()">Activar GPS</button><button onclick="stopGPS()">Detener GPS</button></div>
+<div id="ds" class="status">GPS apagado. Las solicitudes aparecerán aquí.</div><div id="driverRoute" class="status">Acepta una solicitud para ver su recorrido.</div><div id="driverRatingPanel" class="card attention-panel hidden"><b>Califica al pasajero</b><p class="hint">Tu valoración queda registrada en el historial del viaje.</p><div id="driverRatingStars" class="actions"></div><textarea id="driverRatingComment" class="field" rows="2" placeholder="Reseña opcional sobre el pasajero"></textarea><button id="sendDriverRating" class="primary" type="button" style="width:100%" onclick="sendDriverRating()">ENVIAR VALORACIÓN</button><div id="driverRatingStatus" class="status" aria-live="polite"></div><button id="closeDriverRating" class="primary hidden" type="button" style="width:100%" onclick="closeDriverRating()">CERRAR Y CONTINUAR</button></div>
+<div id="orders"></div><div id="incomingOverlay" class="incoming-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="incomingTitle"><div class="incoming-panel"><div class="pill">CENTRAL RIBERALTA · NUEVA SOLICITUD</div><h2 id="incomingTitle">¡SOLICITUD ENTRANTE!</h2><div id="incomingKind" class="incoming-kind"></div><div id="incomingFare" class="incoming-fare"></div><div id="incomingDetails" class="incoming-details"></div><div class="incoming-safe">POR SEGURIDAD: detente en un lugar seguro antes de tocar la pantalla.</div><div class="incoming-actions"><button id="incomingAccept" class="primary" type="button">ACEPTAR SOLICITUD</button><button id="incomingReject" class="reject-button" type="button">RECHAZAR SOLICITUD</button></div></div></div><div id="driverResponseOverlay" class="hidden" role="alert" aria-live="assertive"><div id="driverResponseCard"><div class="pill">CENTRAL RIBERALTA</div><h2>RESPUESTA DEL PASAJERO</h2><p id="driverResponseText"></p><button type="button" class="primary" style="width:100%" onclick="closeDriverResponse()">ENTENDIDO</button></div></div>
+
+<div class="actions"><button onclick="arrived()">Avisar llegada</button><button class="primary" onclick="startTrip()">🚗 PASAJERO A BORDO · INICIAR VIAJE</button></div>
+<label class="small" for="finalFare">Tarifa final del servicio</label><div id="finalFareHint" class="hint">El taxi se calcula automáticamente con la distancia GPS real.</div><input id="finalFare" class="field" type="number" min="0" max="100000" step="0.5" inputmode="decimal" placeholder="Se calcula automáticamente con el GPS">
+<button id="completeDriverTrip" class="primary" style="width:100%" onclick="complete()">Finalizar servicio y enviar cobro</button><button class="reject-button" style="width:100%;margin-top:8px" onclick="cancelActiveOrder()">CANCELAR SERVICIO · PASAJERO NO APARECE / SOLICITUD FALSA</button>
+
+
+
+<div class="card">
+<b style="display:block;font-size:20px;color:#075b3d">QR EXCLUSIVO PARA PAGAR CADA TAXI O DELIVERY REALIZADO</b><p class="hint"><strong>USO OBLIGATORIO DESPUÉS DE CADA SERVICIO COMPLETADO.</strong> Este QR se utiliza únicamente para pagar a CENTRAL RIBERALTA la liquidación de cada taxi o delivery que hayas realizado y finalizado. No es para recargar saldo ni para pagar por adelantado. Al completar el servicio, la app te mostrará el importe exacto: comisión del 10% de la tarifa más Bs 1 de día normal, Bs 2 si llueve o Bs 3 de noche. Transfiere ese total con este QR. El administrador confirmará el pago cuando verifique la recepción.</p>
+<img alt="QR Altoque de Central Riberalta" style="display:block;width:min(100%,340px);margin:12px auto;border:1px solid #dcebe3;border-radius:12px" src="data:image/png;base64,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">
+<div id="rechargeStatus" class="status" aria-live="polite">No hay recargas ni saldo obligatorio. El QR se utiliza para liquidar los cobros de servicios completados.</div>
+</div>
+</section>
+
+\n
+<div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API='https://puerta-a-puerta-nsev.onrender.com/api',CITY_CENTERS={'Riberalta':[-11.006,-66.073],'Guayaramerín':[-10.823,-65.358],'Trinidad':[-14.833,-64.900]},TILES='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+let origin=null,destination=null,originMarker=null,destMarker=null,customerLine=null,driverWatch=null,gpsReady=false,driverMarker=null,driverLine=null,driverStops=[],activeOrder=null,customerTimer=null,driverTimer=null,lastPhone='',seenOrderIds=new Set(),lastCustomerStatus='',lastDriverPosition=null,customerDriverMarker=null,customerLiveLine=null,customerTrailLine=null,customerTrail=[],lastRouteFetch=0,quoteTimer=null,latestQuote=null;
+let lastPassengerResponse='',driverResponseTimer=null;function closePassengerRating(){$('ratingPanel').classList.add('hidden');ratingOrderId=null;selectedRating=0;$('ratingStars').innerHTML='';$('ratingComment').value='';$('ratingComment').classList.remove('hidden');$('sendRating').classList.remove('hidden');$('sendRating').disabled=false;$('closePassengerRating').classList.add('hidden');$('ratingStatus').textContent=''}function closeDriverRating(){$('driverRatingPanel').classList.add('hidden');driverRatingOrderId=null;driverSelectedRating=0;$('driverRatingStars').innerHTML='';$('driverRatingComment').value='';$('driverRatingComment').classList.remove('hidden');$('sendDriverRating').classList.remove('hidden');$('sendDriverRating').disabled=false;$('closeDriverRating').classList.add('hidden');$('driverRatingStatus').textContent=''}function closeDriverResponse(){$('driverResponseOverlay').classList.add('hidden')}function showDriverResponse(value){$('driverResponseText').textContent=value==='Ya salgo'?'EL PASAJERO YA SALE':value==='Estoy arriba'?'EL PASAJERO YA ESTÁ ARRIBA':'EL SERVICIO FINALIZÓ';$('driverResponseOverlay').classList.remove('hidden');alertTone('new');if(navigator.vibrate)navigator.vibrate([500,180,500,180,800])}async function pollDriverResponse(){if(!activeOrder)return;try{const rows=await api('/orders?city='+encodeURIComponent($('driverCity').value)+'&status=Pendiente',{headers:driverHeaders()});const current=rows.find(x=>String(x.id)===String(activeOrder.id));if(current&&current.passenger_arrival_response&&current.passenger_arrival_response!==lastPassengerResponse){lastPassengerResponse=current.passenger_arrival_response;showDriverResponse(current.passenger_arrival_response)}}catch(e){}}let audioCtx=null;function alertTone(kind='new'){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')audioCtx.resume();const seq=kind==='new'?[880,660,990,740,1040]:[740,990];seq.forEach((hz,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='square';o.frequency.value=hz;const t=audioCtx.currentTime+i*.22;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.22,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.18);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+.19)})}catch(e){}}
+const map=L.map('map').setView(CITY_CENTERS.Riberalta,14),driverMap=L.map('driverMap').setView(CITY_CENTERS.Riberalta,14);
+const onlineDriverMarkers=new Map();
+[map,driverMap].forEach(m=>L.tileLayer(TILES,{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m));
+const $=id=>document.getElementById(id);
+function message(id,t){$(id).textContent=t}
+function renderOnlineDrivers(rows){
+ const visible=new Set();
+ rows.forEach(d=>{
+  const key=String(d.id);visible.add(key);
+  const vehicle=d.vehicle_type==='Moto'?'🏍️':'🚕';
+  const busy=d.status==='Ocupado';
+  const icon=L.divIcon({className:'online-driver-icon',html:'<span style="display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:'+(busy?'#777':'#08734e')+';border:2px solid white;box-shadow:0 1px 5px #333;color:white;font-size:19px">'+vehicle+'</span>',iconSize:[34,34],iconAnchor:[17,17]});
+  const ll=[Number(d.latitude),Number(d.longitude)];
+  let marker=onlineDriverMarkers.get(key);
+  if(marker){marker.setLatLng(ll);marker.setIcon(icon)}else{marker=L.marker(ll,{icon}).addTo(map);onlineDriverMarkers.set(key,marker)}
+  marker.bindPopup('<b>'+String(d.name).replace(/[&<>"]/g,'')+'</b><br>'+vehicle+' '+(busy?'Ocupado':'Disponible'));
+ });
+ for(const [key,marker] of onlineDriverMarkers){if(!visible.has(key)){map.removeLayer(marker);onlineDriverMarkers.delete(key)}}
+ $('onlineDriversStatus').textContent=rows.length?'Conductores conectados en '+$('customerCity').value+': '+rows.length+' · '+rows.filter(d=>d.status==='Disponible').length+' disponibles, '+rows.filter(d=>d.status==='Ocupado').length+' ocupados.':'No hay conductores conectados con GPS en '+$('customerCity').value+'.';
+}
+async function refreshOnlineDrivers(){
+ if(!$('c')||$('c').classList.contains('hidden'))return;
+ try{const rows=await api('/drivers/online?city='+encodeURIComponent($('customerCity').value));renderOnlineDrivers(rows)}catch(e){$('onlineDriversStatus').textContent='No se pudo actualizar el mapa de conductores conectados.'}
+}
+
+function screen(s){if(s==='d')alertTone('status');$('c').classList.toggle('hidden',s!=='c');$('d').classList.toggle('hidden',s!=='d');$('tc').classList.toggle('active',s==='c');$('td').classList.toggle('active',s==='d');setTimeout(()=> (s==='c'?map:driverMap).invalidateSize(),180);if(s==='d')loadOrders()}
+function showPoints(){message('points','Origen: '+(origin?origin.lat.toFixed(5)+', '+origin.lng.toFixed(5):'sin marcar')+' · Destino: '+(destination?destination.lat.toFixed(5)+', '+destination.lng.toFixed(5):'sin marcar'));if(customerLine)map.removeLayer(customerLine);if(origin&&destination)customerLine=L.polyline([origin,destination],{color:'#08734e',weight:5}).addTo(map);scheduleFareQuote()}
+function place(which,p){if(which==='origin'){origin=p;if(originMarker)map.removeLayer(originMarker);originMarker=L.marker(p,{draggable:true}).addTo(map).bindPopup('Punto de recogida');originMarker.on('dragend',e=>{origin=e.target.getLatLng();showPoints()})}else{destination=p;if(destMarker)map.removeLayer(destMarker);destMarker=L.marker(p,{draggable:true}).addTo(map).bindPopup('Destino');destMarker.on('dragend',e=>{destination=e.target.getLatLng();showPoints()})}showPoints()}
+map.on('click',e=>{if(!origin)place('origin',e.latlng);else if(!destination)place('destination',e.latlng);else{place('origin',e.latlng);destination=null;if(destMarker){map.removeLayer(destMarker);destMarker=null}showPoints()}});
+function resetPoints(){origin=destination=null;[originMarker,destMarker,customerLine].forEach(x=>x&&map.removeLayer(x));originMarker=destMarker=customerLine=null;showPoints()}
+function gpsOrigin(){if(!navigator.geolocation)return message('cs','Este navegador no ofrece GPS.');navigator.geolocation.getCurrentPosition(p=>{const q=L.latLng(p.coords.latitude,p.coords.longitude);map.setView(q,16);place('origin',q);},e=>message('cs','No se pudo obtener GPS: '+e.message),{enableHighAccuracy:true,timeout:15000})}
+function coord(p){return p.lat.toFixed(6)+','+p.lng.toFixed(6)}
+function updateConfirmState(){const service=$('service').value;$('confirmOrder').textContent=service==='Delivery'?'Pedir Delivery':service==='Taxi Moto'?'Pedir Taxi Moto':'Pedir Taxi Auto';const taxi=service!=='Delivery';$('confirmOrder').disabled=taxi&&!latestQuote;$('confirmOrder').style.opacity=$('confirmOrder').disabled?'.55':'1';$('retryFare').classList.toggle('hidden',!taxi||!!latestQuote||!origin||!destination)}function retryFareQuote(){scheduleFareQuote()}function scheduleFareQuote(){if(quoteTimer)clearTimeout(quoteTimer);latestQuote=null;updateConfirmState();const service=$('service').value;if(!origin||!destination){message('fareEstimate','Tarifa estimada: marca recogida y destino para calcular por ruta de calles.');updateConfirmState();return}if(service==='Delivery'){message('fareEstimate','Servicio Delivery: la tarifa se confirma con el conductor.');updateConfirmState();return}message('fareEstimate','Calculando distancia por calles y tarifa estimada. Espera aquí…');quoteTimer=setTimeout(async()=>{try{const q=await api('/fare-quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service,city:$('customerCity').value,pickup:coord(origin),destination:coord(destination)})});if(!Number.isFinite(Number(q.estimated_fare))||!Number.isFinite(Number(q.estimated_km)))throw new Error('La ruta no devolvió una tarifa válida.');latestQuote=q;message('fareEstimate','DISTANCIA POR CALLES: '+Number(q.estimated_km).toFixed(2)+' km · TARIFA ESTIMADA: Bs '+Number(q.estimated_fare).toFixed(2)+'. Revisa este monto antes de confirmar. El total final se calcula con el recorrido GPS real.')}catch(e){latestQuote=null;message('fareEstimate','NO SE PUDO MOSTRAR EL PRECIO. No confirmes todavía. Comprueba los puntos del mapa y toca “Reintentar cálculo de tarifa”. '+e.message)}updateConfirmState()},350)}
+function updateFareInput(){const taxi=$('service').value!=='Delivery';$('finalFare').readOnly=taxi;$('finalFare').placeholder=taxi?'Se calcula automáticamente con el GPS':'Ingresa el monto del servicio';message('finalFareHint',taxi?'La tarifa del taxi se calculará al finalizar según los kilómetros GPS reales.':'Para Delivery, ingresa el monto acordado.')}
+async function api(path,opts={}){const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);try{const r=await fetch(API+path,{...opts,signal:controller.signal});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||'Error de conexión ('+r.status+')');return data}catch(e){if(e.name==='AbortError')throw new Error('El servidor tardó demasiado en responder. Comprueba tu conexión e inténtalo nuevamente.');throw e}finally{clearTimeout(timeout)}}
+async function apiWithRetry(path,opts={}){try{return await api(path,opts)}catch(e){if(!/tardó demasiado|Failed to fetch|NetworkError|conexión/i.test(e.message))throw e;await new Promise(resolve=>setTimeout(resolve,700));return await api(path,opts)}}
+async function sendArrivalResponse(response){
+ const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
+ if(!id||!phone)return message('arrivalResponseStatus','No se encontró el viaje activo.');
+ $('passengerLeaving').disabled=true;$('passengerBoarded').disabled=true;
+ try{const result=await api('/orders/'+id+'/arrival-response',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,response})});$('arrivalResponseStatus').textContent='Respuesta enviada al conductor: '+result.passenger_arrival_response+'.';}
+ catch(e){message('arrivalResponseStatus',e.message)}
+ finally{$('passengerLeaving').disabled=false;$('passengerBoarded').disabled=false}
+}
+async function requestService(){const customer=$('customer').value.trim(),phone=$('phone').value.trim(),isDelivery=$('service').value==='Delivery';if(!customer||!phone)return message('cs','Completa tu nombre y teléfono.');if(isDelivery){if(!$('deliveryType').value)return message('cs','Selecciona Medicinas, Encomienda o Comida.');if(!$('deliveryDescription').value.trim())return message('cs','Describe qué necesitas recoger o comprar.');if(!$('deliveryFrom').value.trim())return message('cs','Indica de dónde se recoge o compra.');if(!$('deliveryFor').value.trim())return message('cs','Indica a nombre de quién está.');}if(!origin||!destination)return message('cs','Marca origen y destino en el mapa.');if(!isDelivery&&!latestQuote){updateConfirmState();return message('cs','No puedes confirmar todavía: espera a que aparezca la tarifa estimada o toca Reintentar cálculo de tarifa.');}const details=isDelivery?'DELIVERY · '+$('deliveryType').value+'\nQUÉ DEBE RECOGER O COMPRAR: '+$('deliveryDescription').value.trim()+'\nDE DÓNDE SE RECOGE O COMPRA: '+$('deliveryFrom').value.trim()+'\nA NOMBRE DE QUIÉN ESTÁ: '+$('deliveryFor').value.trim()+'\nINDICACIONES: '+$('deliveryInstructions').value.trim():'Solicitud de Taxi desde el mapa de Central Riberalta';message('cs','Enviando solicitud…');try{const data=await api('/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:$('service').value,city:$('customerCity').value,customer,phone,pickup:coord(origin),destination:coord(destination),details,estimated_km:latestQuote?.estimated_km,estimated_fare:latestQuote?.estimated_fare})});lastPhone=phone;localStorage.setItem('central-phone',phone);$('ratingPanel').classList.add('hidden');selectedRating=0;ratingOrderId=null;$('cancelPassengerOrder').classList.remove('hidden');message('cs','¡Solicitud enviada! Número '+data.id+'. '+(latestQuote?'Tarifa estimada: Bs '+Number(latestQuote.estimated_fare).toFixed(2)+'. ':'')+'Esperando conductor.');$('tracking').classList.remove('hidden');watchCustomer(data.id,phone); }catch(e){message('cs','No se pudo enviar: '+e.message)}}
+async function cancelPassengerOrder(){
+ const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
+ if(!id||!phone)return message('cs','No se encontró el pedido activo. Actualiza la pantalla.');
+ if(!confirm('¿Deseas cancelar este pedido pendiente para marcar nuevos puntos y solicitar otro servicio?'))return;
+ $('cancelPassengerOrder').disabled=true;
+ try{
+  await api('/orders/'+id+'/cancel-passenger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});
+  if(customerTimer)clearInterval(customerTimer);customerTimer=null;localStorage.removeItem('central-active-order');
+  $('tracking').classList.add('hidden');$('cancelPassengerOrder').classList.add('hidden');$('cancelPassengerOrder').disabled=false;
+  $('customerTrack').textContent='';$('customerLiveMap').textContent='Esperando que el conductor comparta su ubicación.';
+  if(customerDriverMarker)map.removeLayer(customerDriverMarker);if(customerLiveLine)map.removeLayer(customerLiveLine);if(customerTrailLine)map.removeLayer(customerTrailLine);
+  customerDriverMarker=customerLiveLine=customerTrailLine=null;customerTrail=[];lastCustomerStatus='';
+  resetPoints();message('cs','Pedido cancelado. Ya puedes marcar nuevos puntos y hacer otro pedido.');
+ }catch(e){$('cancelPassengerOrder').disabled=false;message('cs','No se pudo cancelar: '+e.message)}
+}
+function renderPassengerHistory(rows){const box=$('passengerHistoryList');if(!box)return;const terminal=rows.filter(o=>['Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado'].includes(o.status));if(!terminal.length){box.textContent='Todavía no tienes viajes anteriores en el historial.';return}box.innerHTML='';terminal.forEach(o=>{const item=document.createElement('div');item.className='order';const title=document.createElement('b');title.textContent='#'+o.id+' · '+o.service+' · '+o.status;const detail=document.createElement('div');detail.className='small';const amount=o.fare!=null?'Bs '+Number(o.fare).toFixed(2):o.estimated_fare!=null?'Bs '+Number(o.estimated_fare).toFixed(2):'Monto por confirmar';const when=o.created_at?new Date(o.created_at).toLocaleString('es-BO'):'Fecha no disponible';detail.textContent=amount+' · '+when;item.append(title,detail);box.appendChild(item)})}
+async function refreshPassengerHistory(){const phone=$('phone').value.trim();if(!phone){$('passengerHistoryList').textContent='Ingresa tu teléfono para consultar tus pedidos anteriores.';return}try{const rows=await api('/orders?phone='+encodeURIComponent(phone));renderPassengerHistory(rows)}catch(e){$('passengerHistoryList').textContent='No se pudo actualizar el historial. Comprueba tu conexión.'}}
+let ratingOrderId=null,selectedRating=0,customerFinalizeBusy=false,driverFinalizeBusy=false;
+function showRatingPanel(order){
+ if(!order||order.status!=='Completado')return;
+ ratingOrderId=String(order.id);
+ $('ratingPanel').classList.remove('hidden');
+ $('closePassengerRating').classList.add('hidden');$('sendRating').classList.remove('hidden');$('sendRating').disabled=false;$('ratingComment').classList.remove('hidden');
+ $('passengerFinishTrip').classList.add('hidden');
+ if(order.passenger_rating){$('ratingStars').innerHTML='';$('ratingStatus').textContent='Gracias por tu valoración de '+order.passenger_rating+' estrellas.';$('sendRating').classList.add('hidden');$('ratingComment').classList.add('hidden');$('closePassengerRating').classList.remove('hidden');return;}
+ $('ratingStars').innerHTML='';
+ for(let n=1;n<=5;n++){const b=document.createElement('button');b.type='button';b.textContent='★';b.style.fontSize='30px';b.style.color=n<=selectedRating?'#e3a008':'#87958e';b.style.minWidth='48px';b.setAttribute('aria-label',n+' estrellas');b.onclick=()=>{selectedRating=n;showRatingPanel(order)};$('ratingStars').appendChild(b)}
+ $('ratingStatus').textContent=selectedRating?'Seleccionaste '+selectedRating+' de 5 estrellas.':'Toca las estrellas para valorar.';
+}
+async function passengerFinishTrip(){
+ if(customerFinalizeBusy)return;
+ const id=localStorage.getItem('central-active-order'),phone=$('phone').value.trim();
+ if(!id||!phone)return message('cs','No se encontró el viaje activo.');
+ if(!confirm('¿Confirmas que tu viaje ya terminó?'))return;
+ customerFinalizeBusy=true;$('passengerFinishTrip').disabled=true;
+ try{
+  const result=await apiWithRetry('/orders/'+id+'/passenger-complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});$('finalFareDisplay').textContent='TOTAL A PAGAR: Bs '+Number(result.fare||0).toFixed(2);
+  if(customerTimer){clearInterval(customerTimer);customerTimer=null;}
+  localStorage.removeItem('central-active-order');
+  $('passengerFinishTrip').classList.add('hidden');
+  $('tracking').classList.add('hidden');
+  $('cancelPassengerOrder').classList.add('hidden');
+  message('cs','Viaje finalizado. Ya puedes solicitar un nuevo servicio.');
+  showRatingPanel({id,status:'Completado'});
+  $('ratingStatus').textContent='Tu viaje terminó. Selecciona de 1 a 5 estrellas.';
+  message('customerTrack','¡Viaje finalizado! Total a pagar al conductor: Bs '+Number(result.fare||0).toFixed(2)+'.');
+  resetPoints();
+  refreshPassengerHistory();
+ }catch(e){message('customerTrack','No se pudo finalizar el viaje: '+e.message)}
+ finally{customerFinalizeBusy=false;$('passengerFinishTrip').disabled=false}
+}
+async function sendPassengerRating(){
+ const phone=$('phone').value.trim();
+ if(!ratingOrderId||!phone||selectedRating<1)return message('ratingStatus','Selecciona de 1 a 5 estrellas.');
+ $('sendRating').disabled=true;
+ try{
+  await apiWithRetry('/orders/'+ratingOrderId+'/rating',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,rating:selectedRating,comment:$('ratingComment').value})});
+  $('ratingStatus').textContent='¡Gracias! Tu valoración fue guardada.';$('closePassengerRating').classList.remove('hidden');
+  $('sendRating').classList.add('hidden');$('ratingComment').classList.add('hidden');
+  refreshPassengerHistory();
+ }catch(e){message('ratingStatus',e.message)}
+ finally{$('sendRating').disabled=false}
+}
+function watchCustomer(id,phone){if(customerTimer)clearInterval(customerTimer);localStorage.setItem('central-active-order',String(id));const refresh=async()=>{if(customerFinalizeBusy)return;try{const rows=await api('/orders?phone='+encodeURIComponent(phone));const order=rows.find(x=>String(x.id)===String(id));if(order){if(!destination&&order.destination){const dest=parseCoord(order.destination);if(dest){destination=L.latLng(dest[0],dest[1]);if(destMarker)map.removeLayer(destMarker);destMarker=L.marker(destination).addTo(map).bindPopup('Destino del pasajero')}}if(lastCustomerStatus&&lastCustomerStatus!==order.status)alertTone(order.status==='Conductor llegó'?'new':'status');lastCustomerStatus=order.status;$('arrivalResponsePanel').classList.toggle('hidden',order.status!=='Conductor llegó');if(order.status==='Conductor llegó'){$('arrivalResponseStatus').textContent=order.passenger_arrival_response?'Respuesta enviada: '+order.passenger_arrival_response+'.':'Esperando tu respuesta.';$('passengerLeaving').disabled=!!order.passenger_arrival_response;$('passengerBoarded').disabled=!!order.passenger_arrival_response;} $('cancelPassengerOrder').classList.toggle('hidden',order.status!=='Pendiente');$('passengerFinishTrip').classList.toggle('hidden',order.status!=='Viaje en curso'&&order.status!=='Conductor llegó');message('customerTrack','PEDIDO #'+order.id+' · '+order.status+'\nPRECIO: '+(order.fare!=null?'Bs '+Number(order.fare).toFixed(2)+' (final)':order.estimated_fare!=null?'Bs '+Number(order.estimated_fare).toFixed(2)+' (estimado)':'Por confirmar')+(order.driver?'\nCONDUCTOR: '+order.driver+(order.vehicle_type?' · '+order.vehicle_type:''):'')+'\nTU RECOGIDA: '+order.pickup+'\nTU DESTINO: '+order.destination);if(['Aceptado','Conductor llegó','Viaje en curso'].includes(order.status)){const loc=await api('/orders/'+id+'/location',{headers:{'x-customer-phone':phone}});if(loc){const p=L.latLng(loc.latitude,loc.longitude);if(customerDriverMarker)customerDriverMarker.setLatLng(p);else customerDriverMarker=L.marker(p).addTo(map).bindPopup('Ubicación en vivo de tu conductor');if(!customerTrail.length||map.distance(customerTrail[customerTrail.length-1],p)>8){customerTrail.push(p);if(customerTrailLine)customerTrailLine.setLatLngs(customerTrail);else customerTrailLine=L.polyline(customerTrail,{color:'#e28b22',weight:4}).addTo(map)}map.panTo(p);if(destination){const now=Date.now();if(now-lastRouteFetch>12000){lastRouteFetch=now;try{const url='https://router.project-osrm.org/route/v1/driving/'+p.lng+','+p.lat+';'+destination.lng+','+destination.lat+'?overview=full&geometries=geojson';const rr=await fetch(url);if(!rr.ok)throw new Error('No se pudo calcular la ruta');const rd=await rr.json();if(rd.code!=='Ok'||!rd.routes?.[0]?.geometry?.coordinates)throw new Error('Ruta no disponible');const road=rd.routes[0].geometry.coordinates.map(c=>L.latLng(c[1],c[0]));if(customerLiveLine)customerLiveLine.setLatLngs(road);else customerLiveLine=L.polyline(road,{color:'#08734e',weight:6,opacity:.9}).addTo(map)}catch(e){if(!customerLiveLine)customerLiveLine=L.polyline([p,destination],{color:'#08734e',weight:5,dashArray:'8 7'}).addTo(map)}}} $('customerLiveMap').textContent='UBICACIÓN ACTUAL DEL CONDUCTOR: '+Number(loc.latitude).toFixed(6)+', '+Number(loc.longitude).toFixed(6)+' · Actualizado: '+new Date(loc.updated_at).toLocaleTimeString()+'. La línea verde muestra su ruta hacia tu destino y la naranja el recorrido realizado.'}}if(order.status==='Completado'){$('finalFareDisplay').textContent='TOTAL A PAGAR: Bs '+Number(order.fare||0).toFixed(2);message('customerTrack','¡Viaje finalizado! Total a pagar al conductor: Bs '+Number(order.fare||0).toFixed(2)+'. El conductor recibe el 100% del viaje.');showRatingPanel(order);$('passengerFinishTrip').classList.add('hidden');clearInterval(customerTimer);customerTimer=null;localStorage.removeItem('central-active-order');$('tracking').classList.add('hidden');$('cancelPassengerOrder').classList.add('hidden');resetPoints();message('cs','Viaje finalizado. Ya puedes solicitar un nuevo servicio.')}else if(['Cancelado por pasajero','Cancelado','Rechazado','Expirado','No presentado'].includes(order.status)){clearInterval(customerTimer);customerTimer=null;localStorage.removeItem('central-active-order');$('tracking').classList.add('hidden');$('cancelPassengerOrder').classList.add('hidden');resetPoints();message('cs','El pedido anterior está '+order.status.toLowerCase()+'. Ya puedes marcar nuevos puntos y solicitar otro servicio.')}}else{clearInterval(customerTimer);customerTimer=null;localStorage.removeItem('central-active-order');$('tracking').classList.add('hidden');$('cancelPassengerOrder').classList.add('hidden');resetPoints();message('cs','No encontramos el pedido anterior. Ya puedes realizar uno nuevo.')}}catch(e){message('customerTrack','Buscando actualización… '+e.message)}};refresh();customerTimer=setInterval(refresh,4000)}
+let driverRatingOrderId=null,driverSelectedRating=0;
+function showDriverRating(order){
+ driverRatingOrderId=String(order.id);$('driverRatingPanel').classList.remove('hidden');$('closeDriverRating').classList.add('hidden');$('sendDriverRating').classList.remove('hidden');$('sendDriverRating').disabled=false;$('driverRatingComment').classList.remove('hidden');
+ $('driverRatingStars').innerHTML='';
+ for(let n=1;n<=5;n++){const b=document.createElement('button');b.type='button';b.textContent='★';b.style.fontSize='30px';b.style.color=n<=driverSelectedRating?'#e3a008':'#87958e';b.style.minWidth='48px';b.setAttribute('aria-label',n+' estrellas');b.onclick=()=>{driverSelectedRating=n;showDriverRating({id:driverRatingOrderId})};$('driverRatingStars').appendChild(b)}
+ $('driverRatingStatus').textContent='Selecciona de 1 a 5 estrellas.';
+}
+async function sendDriverRating(){
+ if(!driverRatingOrderId||driverSelectedRating<1)return message('driverRatingStatus','Selecciona de 1 a 5 estrellas.');
+ $('sendDriverRating').disabled=true;
+ try{await apiWithRetry('/orders/'+driverRatingOrderId+'/driver-rating',{method:'POST',headers:driverHeaders(),body:JSON.stringify({rating:driverSelectedRating,comment:$('driverRatingComment').value})});$('driverRatingStatus').textContent='¡Gracias! Tu valoración del pasajero fue guardada.';$('closeDriverRating').classList.remove('hidden');$('sendDriverRating').classList.add('hidden');$('driverRatingComment').classList.add('hidden');}
+ catch(e){message('driverRatingStatus',e.message)}
+ finally{$('sendDriverRating').disabled=false}
+}
+function driverHeaders(){return {'Content-Type':'application/json','x-driver-name':$('driverName').value.trim(),'x-driver-device':localStorage.getItem('central-driver-device')||''}}
+async function registerDriverDevice(){if(!localStorage.getItem('central-driver-device'))throw new Error('Primero verifica tu WhatsApp para activar tu cuenta.');localStorage.setItem('central-driver-name',$('driverName').value.trim());}
+async function sendDriverWhatsappCode(purpose){
+ const phone=$('driverPhone').value.trim();
+ const first_name=$('driverFirstName').value.trim(),last_name=$('driverLastName').value.trim(),identity_number=$('driverIdentity').value.trim();
+ if(purpose==='register'&&(!first_name||!last_name||!identity_number||!phone))return message('ds','Completa nombre, apellido, carnet y WhatsApp.');
+ if(!phone)return message('ds','Ingresa tu número de WhatsApp.');
+ const button=purpose==='register'?'sendDriverCode':'driverLoginButton';$(button).disabled=true;
+ try{
+  const r=await api('/driver/whatsapp/send-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose,phone,first_name,last_name,identity_number})});
+  localStorage.setItem('central-driver-auth-purpose',purpose);message('ds',r.message||'Código enviado por WhatsApp.');
+ }catch(e){message('ds',e.message)}finally{$(button).disabled=false}
+}
+async function verifyDriverWhatsapp(){
+ const purpose=localStorage.getItem('central-driver-auth-purpose')||'register',phone=$('driverPhone').value.trim(),code=$('driverWhatsappCode').value.trim();
+ $('verifyDriverWhatsapp').disabled=true;
+ try{
+  const r=await api('/driver/whatsapp/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose,phone,code})});
+  if(r.pending){message('ds',r.message+' Tu cuenta aparecerá en revisión hasta que administración la apruebe.');$('driverWhatsappCode').value='';return;}
+  localStorage.setItem('central-driver-device',r.token);localStorage.setItem('central-driver-name',r.driver.name);$('driverLoginButton').textContent='CONECTARSE EN LÍNEA';localStorage.setItem('central-driver-phone',phone);$('driverName').value=r.driver.name;
+  $('driverAccountFields').classList.add('hidden');
+  const savedServices=JSON.parse(localStorage.getItem('central-driver-services')||'[]');
+  if(savedServices.length){document.querySelectorAll('input[name="driverService"]').forEach(el=>el.checked=savedServices.includes(el.value));message('ds','WhatsApp verificado. Conectando con CENTRAL RIBERALTA…');await loadOrders();}
+  else message('ds','WhatsApp verificado. Selecciona tu vehículo y los servicios que atenderás para conectarte por primera vez.');
+ }catch(e){message('ds',e.message)}finally{$('verifyDriverWhatsapp').disabled=false}
+}
+async function registerDriverAccount(){return sendDriverWhatsappCode('register')}
+async function loginDriverAccount(){return sendDriverWhatsappCode('login')}
+async function refreshRechargeStatus(){return;}
+function adminHeaders(){return {'Content-Type':'application/json','x-admin-key':$('adminKey').value.trim()}}
+function toggleAdminPanel(){const panel=$('adminPanel');panel.classList.toggle('hidden');}
+let adminDriverRows=[];
+function filterAdminDrivers(){
+ const q=($('adminDriverSearch')?.value||'').trim().toLowerCase(),f=$('adminDriverFilter')?.value||'Todos',list=$('adminDrivers');
+ list.innerHTML='';
+ const rows=adminDriverRows.filter(d=>{
+  const status=d.active?'Activo':(d.has_password?'Pendiente':'Desactivado');
+  return (f==='Todos'||f===status)&&(!q||(d.name||'').toLowerCase().includes(q)||(d.login_phone||'').includes(q));
+ });
+ if(!rows.length){list.textContent='No hay conductores que coincidan con esta búsqueda.';return;}
+ rows.forEach(d=>{
+  const el=document.createElement('div');el.className='order';
+  const title=document.createElement('b');title.textContent=d.name||'Sin nombre';
+  const status=document.createElement('p');status.className='small';
+  status.textContent=(d.active?'APROBADO · ACTIVO':(d.has_password?'PENDIENTE DE APROBACIÓN':'FALTA COMPLETAR REGISTRO'))+' · Celular: '+(d.login_phone||'Aún no registrado');
+  const vehicle=document.createElement('p');vehicle.className='small';
+  vehicle.textContent='Vehículo: '+(d.vehicle_type||'Sin seleccionar')+' · Servicios: '+((d.service_types||[]).join(', ')||'Sin seleccionar')+' · Faltas: '+Number(d.rule_violations||0);
+  el.append(title,status,vehicle);
+  const actions=document.createElement('div');actions.className='actions';
+  if(d.has_password){
+   const toggle=document.createElement('button');toggle.className=d.active?'reject-button':'primary';
+   toggle.textContent=d.active?'SUSPENDER':'APROBAR CONDUCTOR';
+   toggle.onclick=async()=>{
+    toggle.disabled=true;
+    try{await api('/admin/drivers/'+d.id+'/active',{method:'PATCH',headers:adminHeaders(),body:JSON.stringify({active:!d.active})});message('adminStatus',d.name+(d.active?' fue suspendido.':' fue aprobado.'));await loadAdminDrivers();}
+    catch(e){message('adminStatus',e.message);toggle.disabled=false;}
+   };
+   actions.append(toggle);
+  }else{
+   const waiting=document.createElement('span');waiting.className='small';waiting.textContent='Esperando que el conductor complete su registro desde su celular.';actions.append(waiting);
+  }
+  const violation=document.createElement('button');violation.className='reject-button';violation.textContent='REGISTRAR FALTA';
+  violation.onclick=async()=>{const reason=prompt('Describe la falta de '+d.name+'.');if(!reason)return;try{const result=await api('/admin/drivers/'+d.id+'/violation',{method:'POST',headers:adminHeaders(),body:JSON.stringify({reason})});message('adminStatus',result.driver+' · '+result.sanction);await loadAdminDrivers();}catch(e){message('adminStatus',e.message)}};
+  actions.append(violation);el.append(actions);list.append(el);
+ });
+}
+async function loadAdminDrivers(){
+ if(!$('adminKey').value.trim())return message('adminStatus','Ingresa la clave de administrador.');
+ const list=$('adminDrivers');list.textContent='Cargando registros…';
+ try{adminDriverRows=await api('/admin/drivers',{headers:adminHeaders()});filterAdminDrivers();message('adminStatus','Registros cargados: '+adminDriverRows.length+'.');}
+ catch(e){list.textContent='No se pudieron cargar los registros.';message('adminStatus',e.message);}
+}
+async function loadAdminOrders(){
+ if(!$('adminKey').value.trim())return message('adminStatus','Ingresa la clave privada del administrador.');
+ try{
+  const rows=await api('/admin/orders',{headers:adminHeaders()});
+  const list=$('adminOrders');list.innerHTML='';
+  if(!rows.length){list.textContent='No hay pedidos registrados.';}
+  rows.forEach(o=>{
+   const el=document.createElement('div');el.className='order';
+   const title=document.createElement('b');title.textContent='#'+o.id+' · '+o.service+' · '+o.status;
+   const info=document.createElement('p');info.className='small';info.textContent=(o.customer||'')+' · '+(o.phone||'')+' · Conductor: '+(o.driver||'Sin asignar')+' · '+new Date(o.created_at).toLocaleString();
+   el.append(title,info);
+   if(o.status==='Completado'){
+    const fee=Number(o.service_fee_amount||0),commission=Number(o.commission_amount||0),total=fee+commission;
+    const settlement=document.createElement('p');settlement.className='small';
+    settlement.textContent='Liquidación: 10% Bs '+commission.toFixed(2)+' + cobro de servicio Bs '+fee.toFixed(2)+' = TOTAL Bs '+total.toFixed(2)+' · Estado: '+(o.payment_status||'Pendiente')+(o.payment_confirmed_at?' · Confirmado '+new Date(o.payment_confirmed_at).toLocaleString('es-BO'):'');
+    el.append(settlement);
+    if(o.payment_status!=='Pagado'){
+     const confirmPay=document.createElement('button');confirmPay.className='primary';confirmPay.textContent='CONFIRMAR TRANSFERENCIA RECIBIDA';
+     confirmPay.onclick=async()=>{if(!confirm('Confirma solo si verificaste en AlToque que recibiste Bs '+total.toFixed(2)+' por el servicio #'+o.id+'. ¿Marcar como PAGADO?'))return;try{const paid=await api('/admin/orders/'+o.id+'/confirm-payment',{method:'POST',headers:adminHeaders(),body:JSON.stringify({confirmed:true})});message('adminStatus','Pago del servicio #'+o.id+' confirmado: Bs '+paid.owner_total.toFixed(2)+'.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
+     el.append(confirmPay);
+    }
+   }
+   const del=document.createElement('button');del.className='reject-button';del.textContent='ELIMINAR PEDIDO';
+   del.onclick=async()=>{if(!confirm('¿Eliminar definitivamente el pedido #'+o.id+'? Esta acción no se puede deshacer.'))return;try{await api('/admin/orders/'+o.id,{method:'DELETE',headers:adminHeaders()});message('adminStatus','Pedido #'+o.id+' eliminado.');loadAdminOrders()}catch(e){message('adminStatus',e.message)}};
+   el.append(del);list.append(el);
+  });
+  message('adminStatus','Pedidos cargados: '+rows.length+'. Puedes eliminar el pedido que seleccionaste.');
+ }catch(e){message('adminStatus',e.message)}
+}
+async function createDriver(){const name=$('newDriverName').value.trim();if(!name)return message('adminStatus','Escribe el nombre del conductor.');try{const d=await api('/admin/drivers',{method:'POST',headers:adminHeaders(),body:JSON.stringify({name})});const result=$('newDriverResult');result.classList.remove('hidden');result.textContent='Conductor '+d.name+' creado. El conductor deberá registrarse con celular y contraseña; luego podrás aprobarlo desde la lista. No necesita recargar saldo para trabajar.';$('newDriverName').value='';loadAdminDrivers()}catch(e){message('adminStatus',e.message)}}
+function renderWallet(balance){const amount=$('wallet').querySelector('.wallet-amount');if(amount)amount.textContent='Bs '+Number(balance).toFixed(2).replace('.',',');}
+async function refreshWallet(){return;}
+function syncDriverServiceOptions(){const vehicle=$('driverVehicle').value;document.querySelectorAll('input[name="driverService"]').forEach(el=>{const allowed=el.value==='Delivery'||(el.value==='Taxi Auto'&&vehicle==='Automóvil')||(el.value==='Taxi Moto'&&vehicle==='Moto');el.disabled=!allowed;if(!allowed)el.checked=false;});}
+async function enableDriverPush(){try{if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Este navegador no admite notificaciones push.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Permite las notificaciones para recibir pedidos con la pantalla apagada.');const keyResult=await api('/push/public-key');const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(keyResult.publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(keyResult.publicKey.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('/driver/push-subscription',{method:'POST',headers:driverHeaders(),body:JSON.stringify({subscription:subscription.toJSON(),city:$('driverCity').value})});message('ds','Notificaciones activadas. Recibirás avisos de nuevas solicitudes aunque bloquees la pantalla.');}catch(e){message('ds','No se pudieron activar las notificaciones: '+e.message);}}
+async function loadOrders(){
+ if(driverFinalizeBusy)return;
+ if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor.');
+ const selectedServices=[...document.querySelectorAll('input[name="driverService"]:checked')].map(x=>x.value);
+ if(!selectedServices.length)return message('ds','Selecciona al menos un servicio: Taxi Auto, Taxi Moto o Delivery.');
+ localStorage.setItem('central-driver-name',$('driverName').value.trim());
+ try{
+  await registerDriverDevice();
+  await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});
+  await enableDriverPush();
+  localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);
+  localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
+  startGPS();
+ }catch(e){
+  const errText=String(e.message||e);if(/teléfono no está registrado|no tiene acceso activo|registra nuevamente el dispositivo|no se pudieron validar|sesión/i.test(errText)){localStorage.removeItem('central-driver-device');$('driverAccountFields').classList.remove('hidden');$('driverAccountFields').classList.remove('hidden');$('driverLoginButton').textContent='ENVIAR CÓDIGO PARA INGRESAR';message('ds','Tu sesión anterior ya no es válida. Vuelve a verificar tu WhatsApp. '+errText);}else message('ds','No se pudieron validar tus datos o guardar tus servicios: '+errText);return;
+ }
+ try{await refreshWallet();refreshRechargeStatus();}catch(e){}
+ if(!activeOrder){try{const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');if(saved&&saved.driver===$('driverName').value.trim()){activeOrder=saved;showDriverRoute(saved);startGPS();}}catch{}}
+ try{
+  const rows=await api('/orders?city='+encodeURIComponent($('driverCity').value)+'&status=Pendiente',{headers:driverHeaders()});
+  const pending=rows.filter(o=>o.status==='Pendiente');
+  const fresh=pending.filter(o=>!seenOrderIds.has(String(o.id)));
+  pending.forEach(o=>seenOrderIds.add(String(o.id)));
+  if(fresh.length){alertTone('new');if(navigator.vibrate)navigator.vibrate([350,150,350,150,650]);}
+  if(pending.length&&!activeOrder){showIncomingRequest(pending[0]);}
+  $('orders').innerHTML='';
+  if(!rows.length){$('orders').textContent='No hay solicitudes pendientes.';}
+  rows.forEach(o=>{
+   const el=document.createElement('div');
+   el.className=o.status==='Pendiente'?'order incoming-order':'order';
+   const head=document.createElement('div');head.className='incoming-head';
+   const title=document.createElement('div');title.className='incoming-kind';
+   const serviceLabel=o.service==='Delivery'?'SOLICITUD DE DELIVERY':o.service==='Taxi Moto'?'SOLICITUD DE TAXI MOTO':'SOLICITUD DE TAXI AUTO';
+   title.textContent=serviceLabel;
+   const state=document.createElement('span');state.className='pill';state.textContent=o.status==='Pendiente'?'NUEVA SOLICITUD':o.status.toUpperCase();
+   head.append(title,state);
+   const fare=document.createElement('div');fare.className='incoming-fare';
+   const amount=o.estimated_fare??o.fare;
+   fare.textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';
+   const info=document.createElement('p');info.className='small';
+   info.textContent='CLIENTE: '+o.customer+' · TELÉFONO: '+o.phone+'\n'+(o.service==='Delivery'?'DETALLE DEL PEDIDO:\n'+(o.details||'Sin detalle')+'\n':'')+'PUNTO DE RECOGIDA (GPS): '+o.pickup+'\nPUNTO DE DESTINO (GPS): '+o.destination+'\nPRECIO VISIBLE: '+(amount!==null&&amount!==undefined&&amount!==''?'Bs '+Number(amount).toFixed(2):'Por confirmar')+(o.passenger_arrival_response?'\nRESPUESTA DEL PASAJERO: '+o.passenger_arrival_response:'');
+   el.append(head,fare,info);
+   if(o.status==='Pendiente'){
+    const actions=document.createElement('div');actions.className='incoming-actions';
+    const yes=document.createElement('button');yes.className='primary';yes.textContent='ACEPTAR SOLICITUD';yes.onclick=()=>accept(o);
+    const no=document.createElement('button');no.className='reject-button';no.textContent='RECHAZAR SOLICITUD';no.onclick=()=>rejectOrder(o);
+    actions.append(yes,no);el.append(actions);
+   }else{
+    const resumeBtn=document.createElement('button');resumeBtn.className='primary';resumeBtn.textContent='RETOMAR SERVICIO';resumeBtn.onclick=()=>resume(o);el.append(resumeBtn);
+   }
+   $('orders').append(el);
+  });
+  message('ds','Conectado. Solicitudes nuevas: '+pending.length);
+ }catch(e){message('ds','No se pudo conectar: '+e.message);}
+}
+function showIncomingRequest(o){if(!o||activeOrder)return;const overlay=$('incomingOverlay');if(!overlay)return;const amount=o.estimated_fare??o.fare;$('incomingKind').textContent=o.service==='Delivery'?'📦 DELIVERY':o.service==='Taxi Moto'?'🏍️ TAXI MOTO':'🚕 TAXI AUTO';$('incomingFare').textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';$('incomingDetails').textContent='Cliente: '+o.customer+'\nTeléfono: '+o.phone+(o.service==='Delivery'?'\nDETALLE DEL PEDIDO:\n'+(o.details||'Sin detalle'):'')+'\nRecogida: '+o.pickup+'\nDestino: '+o.destination;overlay.classList.remove('hidden');$('incomingAccept').onclick=async()=>{overlay.classList.add('hidden');await accept(o)};$('incomingReject').onclick=async()=>{overlay.classList.add('hidden');await rejectOrder(o)}}
+async function rejectOrder(o){
+ if(!confirm('¿Rechazar esta solicitud de '+(o.service==='Delivery'?'DELIVERY':'TAXI')+'?'))return;
+ try{
+  await api('/orders/'+o.id+'/reject',{method:'POST',headers:driverHeaders(),body:JSON.stringify({city:o.city||$('driverCity').value})});
+  seenOrderIds.add(String(o.id));
+  message('ds','Solicitud #'+o.id+' rechazada.');
+  await loadOrders();
+ }catch(e){message('ds','No se pudo rechazar la solicitud: '+e.message);}
+}
+function resume(o){activeOrder=o;localStorage.setItem('central-active-driver-order',JSON.stringify(o));showDriverRoute(o);message('ds','Servicio #'+o.id+' retomado. Comprueba que el GPS esté activo.');startGPS()}
+async function accept(o){try{const v=await api('/orders/'+o.id+'/accept',{method:'POST',headers:driverHeaders(),body:JSON.stringify({driver:$('driverName').value.trim(),vehicle_type:$('driverVehicle').value,service:o.service,city:o.city||$('driverCity').value})});activeOrder={...o,...v};localStorage.setItem('central-active-driver-order',JSON.stringify(activeOrder));showDriverRoute(o);message('ds','Aceptaste la solicitud #'+o.id+'. Autoriza el GPS para que el pasajero vea tu recorrido.');startGPS();await loadOrders()}catch(e){message('ds','No se pudo aceptar: '+e.message)}}
+async function cancelActiveOrder(){
+ if(!activeOrder)return message('ds','No hay un servicio activo para cancelar.');
+ const reason=prompt('Indica el motivo: pasajero no aparece, solicitud falsa u otro motivo.');
+ if(reason===null)return;
+ if(!reason.trim())return message('ds','Escribe el motivo para registrar la cancelación.');
+ if(!confirm('¿Confirmas cancelar el servicio #'+activeOrder.id+'? No se cobrará ni descontará nada de tu saldo.'))return;
+ try{
+  const cancelled=await api('/orders/'+activeOrder.id+'/cancel',{method:'POST',headers:driverHeaders(),body:JSON.stringify({reason:reason.trim()})});
+  const oldId=activeOrder.id;activeOrder=null;localStorage.removeItem('central-active-driver-order');stopGPS();
+  if(driverLine){driverMap.removeLayer(driverLine);driverLine=null}driverStops.forEach(x=>driverMap.removeLayer(x));driverStops=[];
+  $('finalFare').value='';
+  let note='Servicio #'+oldId+' cancelado. Tu saldo no fue descontado.';
+  if(cancelled.driver_penalty?.blocked_until)note+=' Alcanzaste 3 cancelaciones: bloqueo temporal hasta '+new Date(cancelled.driver_penalty.blocked_until).toLocaleString('es-BO')+'.';
+  else if(cancelled.driver_penalty)note+=' Cancelaciones registradas: '+cancelled.driver_penalty.cancellation_count+'/3.';
+  if(cancelled.passenger_penalty?.blocked_until)note+=' El pasajero fue bloqueado temporalmente hasta '+new Date(cancelled.passenger_penalty.blocked_until).toLocaleString('es-BO')+' por solicitud falsa/no presentado.';
+  message('ds',note);
+  await loadOrders();
+ }catch(e){message('ds','No se pudo cancelar el servicio: '+e.message)}
+}
+function parseCoord(s){const m=String(s||'').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?[Number(m[1]),Number(m[2])]:null}
+function showDriverRoute(o){const a=parseCoord(o.pickup),b=parseCoord(o.destination);if(driverLine)driverMap.removeLayer(driverLine);driverStops.forEach(x=>driverMap.removeLayer(x));driverStops=[];const amount=o.fare??o.estimated_fare;const price=amount!==null&&amount!==undefined&&amount!==''?'Bs '+Number(amount).toFixed(2):'Por confirmar';if(a&&b){driverLine=L.polyline([a,b],{color:'#08734e',weight:5}).addTo(driverMap);driverMap.fitBounds(driverLine.getBounds().pad(.2));driverStops.push(L.marker(a).addTo(driverMap).bindPopup('RECOGIDA · '+o.pickup),L.marker(b).addTo(driverMap).bindPopup('DESTINO · '+o.destination));message('driverRoute','SERVICIO #'+o.id+' · PRECIO: '+price+(o.actual_km!=null?' · RECORRIDO GPS: '+Number(o.actual_km).toFixed(2)+' km':'')+'\nRECOGIDA: '+o.pickup+'\nDESTINO: '+o.destination+'\nLos dos puntos están marcados en el mapa.')}else message('driverRoute','SERVICIO #'+o.id+' · PRECIO: '+price+'\nNo se pudieron leer las coordenadas de recogida y destino.')}
+function navigateTo(which){if(!activeOrder)return message('ds','Primero acepta una solicitud para habilitar la navegación.');const target=parseCoord(which==='pickup'?activeOrder.pickup:activeOrder.destination);if(!target)return message('driverRoute','No se encontraron las coordenadas de '+(which==='pickup'?'recogida':'destino')+'.');const params=new URLSearchParams({api:'1',destination:target[0]+','+target[1],travelmode:'driving'});if(lastDriverPosition)params.set('origin',lastDriverPosition.lat+','+lastDriverPosition.lng);const url='https://www.google.com/maps/dir/?'+params.toString();window.open(url,'_blank','noopener');message('driverRoute',which==='pickup'?'Abriendo Google Maps hacia el punto de recogida.':'Abriendo Google Maps hacia el destino del pasajero.');}
+function startGPS(){if(!driverResponseTimer)driverResponseTimer=setInterval(pollDriverResponse,4000);if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor antes de activar GPS.');if(!navigator.geolocation)return message('ds','GPS no disponible.');if(driverWatch!==null)return;driverWatch=navigator.geolocation.watchPosition(async p=>{gpsReady=true;const q=L.latLng(p.coords.latitude,p.coords.longitude);lastDriverPosition=q;driverMap.setView(q,16);if(driverMarker)driverMap.removeLayer(driverMarker);const vehicleEmoji=$('driverVehicle').value==='Moto'?'🏍️':'🚕';const ownVehicleIcon=L.divIcon({className:'own-vehicle-marker',html:'<span style="display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:#08734e;border:3px solid #fff;box-shadow:0 2px 9px #173b2d88;font-size:27px">'+vehicleEmoji+'</span>',iconSize:[48,48],iconAnchor:[24,24]});driverMarker=L.marker(q,{icon:ownVehicleIcon,zIndexOffset:1000}).addTo(driverMap).bindPopup('TU VEHÍCULO · '+vehicleEmoji+' '+$('driverVehicle').value+' · EN LÍNEA');message('ds','GPS activo · '+q.lat.toFixed(5)+', '+q.lng.toFixed(5));try{await api('/driver/presence',{method:'POST',headers:driverHeaders(),body:JSON.stringify({latitude:q.lat,longitude:q.lng,city:$('driverCity').value})})}catch(e){message('ds','GPS activo, pero no se pudo publicar tu conexión: '+e.message)}if(activeOrder){try{await api('/orders/'+activeOrder.id+'/location',{method:'POST',headers:driverHeaders(),body:JSON.stringify({latitude:q.lat,longitude:q.lng,accuracy:p.coords.accuracy})})}catch(e){message('ds','GPS local activo, pero no se pudo compartir: '+e.message)}}},e=>{gpsReady=false;if(driverWatch!==null)navigator.geolocation.clearWatch(driverWatch);driverWatch=null;message('ds','No se pudo activar GPS: '+e.message+'. Revisa los permisos y vuelve a intentarlo.')},{enableHighAccuracy:true,maximumAge:3000,timeout:20000})}
+function stopGPS(){if(driverWatch!==null)navigator.geolocation.clearWatch(driverWatch);driverWatch=null;gpsReady=false;message('ds','GPS detenido.')}
+async function arrived(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');try{await api('/orders/'+activeOrder.id+'/arrival',{method:'PATCH',headers:driverHeaders()});message('ds','Llegada comunicada al pasajero.')}catch(e){message('ds',e.message)}}
+async function startTrip(){if(!activeOrder)return message('ds','Primero acepta una solicitud.');if(!gpsReady){message('ds','Aún no recibimos una ubicación GPS válida. Activa el GPS y espera a que aparezca tu ubicación en el mapa.');startGPS();return}try{const result=await api('/orders/'+activeOrder.id+'/start-trip',{method:'PATCH',headers:driverHeaders()});activeOrder.status=result.status;message('ds','¡Viaje iniciado! El pasajero ya puede ver tu ubicación en el mapa y el estado VIAJE EN CURSO.');}catch(e){message('ds',e.message)}}
+async function complete(){
+ if(driverFinalizeBusy)return;
+ if(!activeOrder)return message('ds','No hay servicio activo.');
+ const fare=$('finalFare').value.trim()===''?null:Number($('finalFare').value);
+ if(activeOrder.service==='Delivery'&&(!Number.isFinite(fare)||fare<0||fare>100000))return message('ds','Ingresa el monto que debe pagar el pasajero en bolivianos.');
+ const localHour=new Date().getHours(),feeCondition=(localHour>=19||localHour<6)?'noche':(confirm('¿Está lloviendo en este momento?')?'lluvia':'normal');
+ const orderId=activeOrder.id,completedOrder={...activeOrder},button=$('completeDriverTrip');
+ driverFinalizeBusy=true;if(button)button.disabled=true;
+ try{
+  const result=await apiWithRetry('/orders/'+orderId+'/complete',{method:'PATCH',headers:driverHeaders(),body:JSON.stringify({fare,fee_condition:feeCondition})});
+  activeOrder=null;localStorage.removeItem('central-active-driver-order');$('finalFare').value='';
+  if(driverWatch!==null)navigator.geolocation.clearWatch(driverWatch);driverWatch=null;gpsReady=false;
+  message('ds','¡Servicio finalizado! Tarifa: Bs '+Number(result.fare).toFixed(2)+'. A CENTRAL RIBERALTA corresponde 10% de comisión (Bs '+Number(result.commission_amount||0).toFixed(2)+') + Bs '+Number(result.service_fee_amount||0).toFixed(2)+' de cobro por servicio. Total a liquidar: Bs '+Number(result.owner_total||0).toFixed(2)+'. No se descontó saldo de tu cuenta.');
+  driverSelectedRating=0;showDriverRating(completedOrder);showDriverResponse('Servicio finalizado');
+  if(driverLine){driverMap.removeLayer(driverLine);driverLine=null}driverStops.forEach(x=>driverMap.removeLayer(x));driverStops=[];
+ }catch(e){message('ds','No se pudo finalizar el servicio: '+e.message)}
+ finally{driverFinalizeBusy=false;if(button)button.disabled=false;}
+}
+document.getElementById('sendDriverCode').addEventListener('click',function(){registerDriverAccount().catch(function(e){message('ds','No se pudo enviar el código: '+(e.message||e))})});document.getElementById('verifyDriverWhatsapp').addEventListener('click',function(){verifyDriverWhatsapp().catch(function(e){message('ds','No se pudo verificar WhatsApp: '+(e.message||e))})});document.getElementById('driverLoginButton').addEventListener('click',function(){const action=localStorage.getItem('central-driver-device')?loadOrders():loginDriverAccount();Promise.resolve(action).catch(function(e){message('ds','No se pudo ingresar: '+(e.message||e))})});document.getElementById('driverDisconnectButton').addEventListener('click',async function(){try{if(localStorage.getItem('central-driver-device'))await api('/driver/offline',{method:'POST',headers:driverHeaders(),body:JSON.stringify({})});}catch(e){message('ds','No se pudo confirmar la desconexión: '+e.message);return;}stopGPS();if(driverMarker){driverMap.removeLayer(driverMarker);driverMarker=null;}message('ds','ESTÁS DESCONECTADO. Tu vehículo ya no aparece como disponible en el mapa.');document.getElementById('driverLoginButton').textContent='CONECTARSE EN LÍNEA';});
+function updateDeliveryForm(){const on=$('service').value==='Delivery';$('deliveryForm').classList.toggle('hidden',!on);if(!on){$('deliveryType').value='';document.querySelectorAll('.delivery-type').forEach(b=>b.classList.remove('active'));}}document.querySelectorAll('.delivery-type').forEach(b=>b.addEventListener('click',()=>{$('deliveryType').value=b.dataset.type;document.querySelectorAll('.delivery-type').forEach(x=>x.classList.toggle('active',x===b));}));$('service').addEventListener('change',()=>{latestQuote=null;updateDeliveryForm();updateFareInput();scheduleFareQuote();updateConfirmState()});updateDeliveryForm();updateFareInput();updateConfirmState();
+function cityCenter(city){return CITY_CENTERS[city]||CITY_CENTERS.Riberalta}
+function changeCustomerCity(){const city=$('customerCity').value;localStorage.setItem('central-customer-city',city);$('customerMapCity').textContent=city;map.setView(cityCenter(city),14);resetPoints();latestQuote=null;message('fareEstimate','Marca recogida y destino en '+city+' para consultar la tarifa.')}
+function changeDriverCity(){const city=$('driverCity').value;localStorage.setItem('central-driver-city',city);$('driverMapCity').textContent=city;driverMap.setView(cityCenter(city),14);loadOrders()}
+$('customerCity').value=localStorage.getItem('central-customer-city')||'Riberalta';$('driverCity').value=localStorage.getItem('central-driver-city')||'Riberalta';
+$('customerCity').addEventListener('change',changeCustomerCity);$('driverCity').addEventListener('change',changeDriverCity);
+$('customerMapCity').textContent=$('customerCity').value;$('driverMapCity').textContent=$('driverCity').value;
+map.setView(cityCenter($('customerCity').value),14);driverMap.setView(cityCenter($('driverCity').value),14);
+window.addEventListener('load',()=>setTimeout(()=>{map.invalidateSize(true);driverMap.invalidateSize(true)},300));
+setInterval(()=>{if(!$('d').classList.contains('hidden')&&$('driverName').value.trim())loadOrders()},5000);
+setInterval(refreshOnlineDrivers,10000);refreshOnlineDrivers();
+const saved=localStorage.getItem('central-phone');if(saved){$('phone').value=saved;refreshPassengerHistory()}$('phone').addEventListener('change',refreshPassengerHistory);$('phone').addEventListener('blur',refreshPassengerHistory);const savedDriver=localStorage.getItem('central-driver-name');if(savedDriver)$('driverName').value=savedDriver;const savedDriverPhone=localStorage.getItem('central-driver-phone');if(savedDriverPhone)$('driverPhone').value=savedDriverPhone;const rememberedDriverToken=localStorage.getItem('central-driver-device');if(rememberedDriverToken){$('driverAccountFields').classList.add('hidden');$('driverLoginButton').textContent='CONECTARSE EN LÍNEA';message('ds','Sesión guardada. Pulsa CONECTARSE EN LÍNEA para recibir solicitudes.');}localStorage.removeItem('central-driver-key');const savedVehicle=localStorage.getItem('central-driver-vehicle');if(savedVehicle)$('driverVehicle').value=savedVehicle;try{const savedServices=JSON.parse(localStorage.getItem('central-driver-services')||'[]');document.querySelectorAll('input[name="driverService"]').forEach(el=>el.checked=savedServices.includes(el.value));}catch{}syncDriverServiceOptions();if(rememberedDriverToken){const autoServices=JSON.parse(localStorage.getItem('central-driver-services')||'[]');if(autoServices.length)setTimeout(()=>loadOrders(),500);}const savedOrder=localStorage.getItem('central-active-order');if(saved&&savedOrder){$('tracking').classList.remove('hidden');watchCustomer(savedOrder,saved)}
+</script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}))}</script></body></html>
