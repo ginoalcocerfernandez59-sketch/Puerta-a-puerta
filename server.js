@@ -1144,6 +1144,20 @@ app.post('/api/admin/orders/:id/confirm-payment', requireOwner, async (req,res) 
   } finally {client.release();}
 });
 
+app.delete('/api/admin/orders/history', requireOwner, async (_req,res) => {
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const removed=await client.query('DELETE FROM orders RETURNING id');
+    await client.query('COMMIT');
+    res.json({deleted:true,count:removed.rowCount,message:'Historial de pedidos eliminado. Conductores y cuentas conservados.'});
+  } catch(err) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Borrado de historial:',err);
+    res.status(503).json({error:'No se pudo borrar el historial.'});
+  } finally { client.release(); }
+});
+
 app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
