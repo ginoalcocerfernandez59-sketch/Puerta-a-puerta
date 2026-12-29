@@ -373,7 +373,7 @@ app.post('/api/driver/login-simple', async (req,res) => {
   } catch(err){console.error('Ingreso de conductor:',err);return res.status(503).json({error:'No se pudo validar tu acceso.'});}
 });
 app.post('/api/driver/register',(_req,res)=>res.status(410).json({error:'El registro ahora se completa con nombre, apellido, carnet y verificación por WhatsApp.'}));
-app.post('/api/driver/login',(_req,res)=>res.status(410).json({error:'El ingreso ahora se verifica mediante un código enviado por WhatsApp.'}));
+app.post('/api/driver/login',(_req,res)=>res.status(410).json({error:'El ingreso vigente se realiza con tu número de WhatsApp y carnet de identidad.'}));
 
 app.post('/api/driver/offline', requireDriver, async (req,res) => {
   try {
