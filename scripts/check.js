@@ -3,6 +3,8 @@ const vm = require('node:vm');
 const server = fs.readFileSync('server.js', 'utf8');
 const html = fs.readFileSync('central-riberalta/index.html', 'utf8');
 new vm.Script(server, { filename: 'server.js' });
+if (html.includes('async async function')) throw new Error('Interfaz: se encontró una declaración async duplicada.');
+
 const scripts = html.split('<script').slice(1).map(part => part.slice(part.indexOf('>') + 1).split('</script>')[0]);
 if (!scripts.length) throw new Error('No se encontró JavaScript en la app.');
 scripts.forEach((source, index) => { if (source.trim()) new vm.Script(source, { filename: 'central-riberalta:inline-' + (index + 1) + '.js' }); });
