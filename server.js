@@ -12,7 +12,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-name, x-customer-phone, x-admin-key');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-driver-name, x-driver-device, x-customer-phone, x-admin-key');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -75,6 +75,7 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_name_lower_unique ON drivers (LOWER(name))`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS device_token_hash TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
@@ -162,23 +163,16 @@ async function findDriverAccount(name) {
   return result.rows[0] || null;
 }
 async function requireDriver(req, res, next) {
-  const name = (req.get('x-driver-name') || '').trim();
-  if (!name) return res.status(400).json({ error: 'Ingresa tu nombre de conductor.' });
+  const token = (req.get('x-driver-device') || '').trim();
+  if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(401).json({ error: 'Este teléfono no está registrado. Ingresa una vez para activar tu acceso.' });
   try {
-    let account = await findDriverAccount(name);
-    if (!account) {
-      // Crear automáticamente el perfil la primera vez; el código interno no se muestra ni se solicita.
-      const internalCode = crypto.randomBytes(32).toString('hex');
-      const codeHash = crypto.createHash('sha256').update(internalCode).digest('hex');
-      try {
-        const created = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until', [name, codeHash]);
-        account = created.rows[0] || null;
-      } catch (createErr) {
-        if (createErr.code !== '23505') throw createErr;
-        account = await findDriverAccount(name);
-      }
-    }
-    if (!account || !account.active) return res.status(401).json({ error: 'Tu cuenta de conductor está desactivada. Comunícate con CENTRAL RIBERALTA.' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const found = await pool.query(
+      `SELECT id,name,active,paid_until,wallet_balance,vehicle_type,service_types,blocked_until,cancellation_count,cancellation_blocks,rule_violations,rule_blocked_until
+       FROM drivers WHERE device_token_hash=$1 LIMIT 1`, [tokenHash]
+    );
+    const account = found.rows[0] || null;
+    if (!account || !account.active) return res.status(401).json({ error: 'Este teléfono no tiene acceso activo. Registra nuevamente el dispositivo.' });
     if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
     if (account.rule_blocked_until && new Date(account.rule_blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Cuenta suspendida por incumplimiento del reglamento. Podrás conectarte nuevamente: ' + new Date(account.rule_blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.rule_blocked_until });
     req.driverAccount = account;
@@ -219,6 +213,39 @@ app.post('/api/fare-quote', async (req,res) => {
     const fare=minimum+Math.max(0,km-1)*perKm;
     res.json({estimated_km:Number(km.toFixed(3)),estimated_fare:Number(fare.toFixed(2)),currency:'BOB'});
   }catch(err){console.error('Cotización de tarifa:',err);res.status(503).json({error:'No se pudo calcular la ruta por calles. Intenta nuevamente.'});}
+});
+
+app.post('/api/driver/session', async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const existingToken = String(req.get('x-driver-device') || '').trim();
+  if (!name || name.length > 100) return res.status(400).json({ error: 'Ingresa tu nombre de conductor.' });
+  try {
+    if (/^[a-f0-9]{64}$/i.test(existingToken)) {
+      const hash = crypto.createHash('sha256').update(existingToken).digest('hex');
+      const existing = await pool.query('SELECT id,name,active,vehicle_type,service_types FROM drivers WHERE device_token_hash=$1 LIMIT 1', [hash]);
+      if (existing.rowCount && existing.rows[0].active) return res.json({ token: existingToken, driver: existing.rows[0], remembered: true });
+    }
+    let account = await findDriverAccount(name);
+    if (!account) {
+      const internalCode = crypto.randomBytes(32).toString('hex');
+      const codeHash = crypto.createHash('sha256').update(internalCode).digest('hex');
+      try {
+        const created = await pool.query('INSERT INTO drivers(name,code_hash) VALUES($1,$2) RETURNING id,name,active,vehicle_type,service_types', [name, codeHash]);
+        account = created.rows[0];
+      } catch (err) {
+        if (err.code !== '23505') throw err;
+        account = await findDriverAccount(name);
+      }
+    }
+    if (!account || !account.active) return res.status(401).json({ error: 'Tu cuenta de conductor está desactivada. Comunícate con CENTRAL RIBERALTA.' });
+    const token = crypto.randomBytes(32).toString('hex');
+    const hash = crypto.createHash('sha256').update(token).digest('hex');
+    await pool.query('UPDATE drivers SET device_token_hash=$1,updated_at=NOW() WHERE id=$2', [hash, account.id]);
+    res.json({ token, driver: { id: account.id, name: account.name, active: account.active, vehicle_type: account.vehicle_type, service_types: account.service_types }, remembered: false });
+  } catch (err) {
+    console.error('Registro de teléfono del conductor:', err);
+    res.status(503).json({ error: 'No se pudo registrar este teléfono. Intenta nuevamente.' });
+  }
 });
 
 app.post('/api/driver/presence', requireDriver, async (req,res) => {
