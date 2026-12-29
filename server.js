@@ -1000,7 +1000,7 @@ app.post('/api/admin/drivers/:id/violation', requireOwner, async (req,res) => {
 });
 
 app.patch('/api/admin/drivers/:id/reject', requireOwner, async (req,res) => {
-  if (!/^\\d+$/.test(req.params.id)) return res.status(400).json({error:'Conductor no válido.'});
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({error:'Conductor no válido.'});
   try {
     const result=await pool.query("UPDATE drivers SET active=FALSE,approval_status='rejected',device_token_hash=NULL,updated_at=NOW() WHERE id=$1 AND active=FALSE RETURNING id,name",[req.params.id]);
     if(!result.rowCount)return res.status(409).json({error:'Solo se pueden rechazar solicitudes que aún no fueron aprobadas.'});
