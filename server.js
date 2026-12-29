@@ -80,7 +80,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS login_phone TEXT, ADD COLUMN IF NOT EXISTS password_hash TEXT`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_login_phone_unique ON drivers(login_phone) WHERE login_phone IS NOT NULL`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_whatsapp_phone_unique ON drivers(whatsapp_phone) WHERE whatsapp_phone IS NOT NULL`);
-  await pool.query(`UPDATE drivers SET device_token_hash=NULL WHERE whatsapp_phone IS NULL`);
+  await pool.query(`UPDATE drivers SET device_token_hash=NULL WHERE whatsapp_phone IS NULL AND login_phone IS NULL`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_login_codes (phone TEXT PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
