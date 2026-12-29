@@ -5,7 +5,7 @@ const webpush = require('web-push');
 if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) webpush.setVapidDetails('mailto:soporte@central-riberalta.app', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 
 const app = express();
-const allowedOrigins = new Set(['https://ccindex-html.onrender.com', 'https://central-riberalta.onrender.com']);
+const allowedOrigins = new Set(['https://ccindex-html.onrender.com', 'https://central-riberalta.onrender.com', 'https://central-riberalta-admin.onrender.com']);
 app.use((req, res, next) => {
   const origin = req.get('origin');
   if (origin && allowedOrigins.has(origin)) {
