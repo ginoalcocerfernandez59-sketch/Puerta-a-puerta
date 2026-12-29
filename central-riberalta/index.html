@@ -78,7 +78,27 @@
 </div>
 </section>
 
-\n<div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
+\n<section class="card" id="adminEntry">
+<button type="button" class="primary" style="width:100%" onclick="toggleAdminPanel()">⚙️ ADMINISTRAR CONDUCTORES</button>
+<div id="adminPanel" class="hidden">
+<h2>Registro de conductores</h2>
+<p class="hint">Revisa los registros, aprueba a los conductores y administra sus cuentas desde aquí.</p>
+<label class="small" for="adminKey">Clave de administrador</label>
+<input id="adminKey" class="field" type="password" autocomplete="current-password" placeholder="Ingresa tu clave privada">
+<button type="button" class="primary" style="width:100%" onclick="loadAdminDrivers()">VER REGISTROS</button>
+<div class="divider"></div>
+<h3>Registrar conductor</h3>
+<input id="newDriverName" class="field" placeholder="Nombre completo del conductor">
+<button type="button" style="width:100%" onclick="createDriver()">AGREGAR CONDUCTOR</button>
+<div id="newDriverResult" class="status hidden" aria-live="polite"></div>
+<h3>Solicitudes y cuentas</h3>
+<input id="adminDriverSearch" class="field" placeholder="Buscar por nombre o celular" oninput="filterAdminDrivers()">
+<select id="adminDriverFilter" class="field" onchange="filterAdminDrivers()"><option value="Todos">Todos los conductores</option><option value="Pendiente">Pendientes de aprobación</option><option value="Activo">Aprobados y activos</option><option value="Desactivado">Desactivados</option></select>
+<div id="adminDrivers"><p class="hint">Pulsa VER REGISTROS para cargar las solicitudes.</p></div>
+<div id="adminStatus" class="status" aria-live="polite">Esperando acceso de administrador.</div>
+</div>
+</section>
+<div class="card hint"><b>Central Riberalta:</b> las solicitudes y ubicaciones se sincronizan por el servidor compartido. El seguimiento GPS funciona mientras el conductor mantiene esta pantalla abierta y permite el acceso a la ubicación.</div>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -231,7 +251,48 @@ async function loginDriverAccount(){
 }
 async function refreshRechargeStatus(){return;}
 function adminHeaders(){return {'Content-Type':'application/json','x-admin-key':$('adminKey').value.trim()}}
-async function loadAdminDrivers(){if(!$('adminKey').value.trim())return message('adminStatus','Ingresa la clave privada.');try{const rows=await api('/admin/drivers',{headers:adminHeaders()});$('adminDrivers').innerHTML='';rows.forEach(d=>{const el=document.createElement('div');el.className='order';const b=document.createElement('b');b.textContent=d.name;const p=document.createElement('p');p.className='small';p.textContent=(d.active?'Activo':(d.has_password?'Pendiente de aprobación':'Desactivado'))+' · Faltas: '+Number(d.rule_violations||0)+(d.rule_blocked_until?' · Suspendido hasta '+new Date(d.rule_blocked_until).toLocaleString():'');const violation=document.createElement('button');violation.className='reject-button';violation.textContent='Registrar incumplimiento';violation.onclick=async()=>{const reason=prompt('Describe el reglamento incumplido por '+d.name+'. Esta falta quedará registrada.');if(!reason)return;try{const result=await api('/admin/drivers/'+d.id+'/violation',{method:'POST',headers:adminHeaders(),body:JSON.stringify({reason})});message('adminStatus',result.driver+' · '+result.sanction+' (falta '+result.violations+').');loadAdminDrivers()}catch(e){message('adminStatus',e.message)}};const toggle=document.createElement('button');toggle.textContent=d.active?'Desactivar':'Activar';toggle.onclick=async()=>{try{await api('/admin/drivers/'+d.id+'/active',{method:'PATCH',headers:adminHeaders(),body:JSON.stringify({active:!d.active})});loadAdminDrivers()}catch(e){message('adminStatus',e.message)}};el.append(b,p,violation,toggle);$('adminDrivers').append(el)});message('adminStatus','Conductores registrados: '+rows.length)}catch(e){message('adminStatus',e.message)}}
+function toggleAdminPanel(){const panel=$('adminPanel');panel.classList.toggle('hidden');}
+let adminDriverRows=[];
+function filterAdminDrivers(){
+ const q=($('adminDriverSearch')?.value||'').trim().toLowerCase(),f=$('adminDriverFilter')?.value||'Todos',list=$('adminDrivers');
+ list.innerHTML='';
+ const rows=adminDriverRows.filter(d=>{
+  const status=d.active?'Activo':(d.has_password?'Pendiente':'Desactivado');
+  return (f==='Todos'||f===status)&&(!q||(d.name||'').toLowerCase().includes(q)||(d.login_phone||'').includes(q));
+ });
+ if(!rows.length){list.textContent='No hay conductores que coincidan con esta búsqueda.';return;}
+ rows.forEach(d=>{
+  const el=document.createElement('div');el.className='order';
+  const title=document.createElement('b');title.textContent=d.name||'Sin nombre';
+  const status=document.createElement('p');status.className='small';
+  status.textContent=(d.active?'APROBADO · ACTIVO':(d.has_password?'PENDIENTE DE APROBACIÓN':'FALTA COMPLETAR REGISTRO'))+' · Celular: '+(d.login_phone||'Aún no registrado');
+  const vehicle=document.createElement('p');vehicle.className='small';
+  vehicle.textContent='Vehículo: '+(d.vehicle_type||'Sin seleccionar')+' · Servicios: '+((d.service_types||[]).join(', ')||'Sin seleccionar')+' · Faltas: '+Number(d.rule_violations||0);
+  el.append(title,status,vehicle);
+  const actions=document.createElement('div');actions.className='actions';
+  if(d.has_password){
+   const toggle=document.createElement('button');toggle.className=d.active?'reject-button':'primary';
+   toggle.textContent=d.active?'SUSPENDER':'APROBAR CONDUCTOR';
+   toggle.onclick=async()=>{
+    toggle.disabled=true;
+    try{await api('/admin/drivers/'+d.id+'/active',{method:'PATCH',headers:adminHeaders(),body:JSON.stringify({active:!d.active})});message('adminStatus',d.name+(d.active?' fue suspendido.':' fue aprobado.'));await loadAdminDrivers();}
+    catch(e){message('adminStatus',e.message);toggle.disabled=false;}
+   };
+   actions.append(toggle);
+  }else{
+   const waiting=document.createElement('span');waiting.className='small';waiting.textContent='Esperando que el conductor complete su registro desde su celular.';actions.append(waiting);
+  }
+  const violation=document.createElement('button');violation.className='reject-button';violation.textContent='REGISTRAR FALTA';
+  violation.onclick=async()=>{const reason=prompt('Describe la falta de '+d.name+'.');if(!reason)return;try{const result=await api('/admin/drivers/'+d.id+'/violation',{method:'POST',headers:adminHeaders(),body:JSON.stringify({reason})});message('adminStatus',result.driver+' · '+result.sanction);await loadAdminDrivers();}catch(e){message('adminStatus',e.message)}};
+  actions.append(violation);el.append(actions);list.append(el);
+ });
+}
+async function loadAdminDrivers(){
+ if(!$('adminKey').value.trim())return message('adminStatus','Ingresa la clave de administrador.');
+ const list=$('adminDrivers');list.textContent='Cargando registros…';
+ try{adminDriverRows=await api('/admin/drivers',{headers:adminHeaders()});filterAdminDrivers();message('adminStatus','Registros cargados: '+adminDriverRows.length+'.');}
+ catch(e){list.textContent='No se pudieron cargar los registros.';message('adminStatus',e.message);}
+}
 async function loadAdminOrders(){
  if(!$('adminKey').value.trim())return message('adminStatus','Ingresa la clave privada del administrador.');
  try{
