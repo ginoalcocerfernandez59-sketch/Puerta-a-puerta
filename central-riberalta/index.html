@@ -216,17 +216,12 @@ async function registerDriverAccount(){
  if(!first_name||!last_name||!identity_number||!phone)return message('ds','Completa nombre, apellido, carnet y número de WhatsApp.');
  const button=$('sendDriverCode');button.disabled=true;
  try{
-  const sent=await api('/driver/whatsapp/send-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'register',first_name,last_name,identity_number,phone})});
-  message('ds',sent.message||'Código enviado por WhatsApp. Revisa tus mensajes.');
-  const code=window.prompt('Escribe el código de 6 dígitos que recibiste por WhatsApp:');
-  if(!code){message('ds','Verificación pendiente. Puedes solicitar el código nuevamente.');return;}
-  const verified=await api('/driver/whatsapp/verify-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,code})});
-  const login=await api('/driver/login-simple',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,identity_number})});
-  localStorage.setItem('central-driver-device',login.token);localStorage.setItem('central-driver-name',login.driver.name);localStorage.setItem('central-driver-phone',phone);
-  $('driverName').value=login.driver.name;$('driverAccountFields').classList.add('hidden');
-  message('ds',verified.message+' Ya puedes seleccionar tu vehículo y servicios y pulsar VER SOLICITUDES para conectarte.');
-  button.textContent='REGISTRO VERIFICADO';
- }catch(e){message('ds',e.message||'No se pudo completar la verificación.');}
+  const r=await api('/driver/register-simple',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name,last_name,identity_number,phone})});
+  localStorage.setItem('central-driver-device',r.token);localStorage.setItem('central-driver-name',r.driver.name);localStorage.setItem('central-driver-phone',phone);
+  $('driverName').value=r.driver.name;$('driverAccountFields').classList.add('hidden');
+  message('ds',r.message+' Ya puedes seleccionar tu vehículo y servicios y pulsar VER SOLICITUDES para conectarte.');
+  button.textContent='REGISTRO COMPLETADO';
+ }catch(e){message('ds',e.message||'No se pudo completar el registro.');}
  finally{button.disabled=false;}
 }
 async function loginDriverAccount(){
