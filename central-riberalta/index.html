@@ -238,7 +238,7 @@ function closeOrderChat(){
 function appendChatMessage(m){
  const id=Number(m.id);if(!Number.isFinite(id)||id<=chatLastId)return;
  chatLastId=id;
- const box=$('chatMessages'),mine=m.sender_role===chatRole;
+ const box=$('chatMessages'),mine=m.sender_role===(chatRole==='driver'?'conductor':'pasajero');
  const item=document.createElement('div');item.className='chat-bubble '+(mine?'chat-mine':'chat-theirs');
  const body=document.createElement('div');body.textContent=m.body;
  const meta=document.createElement('div');meta.className='chat-meta';
