@@ -721,8 +721,8 @@ app.get('/api/orders/:id/messages', async (req, res) => {
     const party = await authorizeOrderParty(req, res);
     if (!party) return;
     const result = await pool.query(
-      'SELECT id,sender_role,sender_name,body,created_at FROM order_messages WHERE order_id=$1 ORDER BY created_at ASC LIMIT 200',
-      [req.params.id]
+      'SELECT id,sender_role,sender_name,body,created_at FROM order_messages WHERE order_id=$1 AND id>$2 ORDER BY id ASC LIMIT 100',
+      [req.params.id, Math.max(0, Number.parseInt(req.query.after_id,10)||0)]
     );
     res.json(result.rows);
   } catch (err) {
