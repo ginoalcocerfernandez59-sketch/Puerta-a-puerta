@@ -36,7 +36,9 @@ for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('In
 
 const requiredDriverRegistration = ["app.post('/api/driver/whatsapp/send-code'", "app.post('/api/driver/whatsapp/verify-code'", "app.post('/api/driver/login-simple'", "active=TRUE,approval_status='approved'"];
 for (const item of requiredDriverRegistration) if (!server.includes(item)) throw new Error('Registro y activación por WhatsApp: falta ' + item);
-for (const item of ['driverFirstName','driverLastName','driverIdentity','SOLICITAR REGISTRO','CONECTARSE EN LÍNEA','DESCONECTARSE','/driver/whatsapp/send-code','/driver/whatsapp/verify-code','/driver/login-simple']) if (!html.includes(item)) throw new Error('Formulario y conexión del conductor: falta ' + item);
+for (const item of ['driverFirstName','driverLastName','driverIdentity','REGISTRARME','INGRESAR','DESCONECTARSE','/driver/whatsapp/send-code','/driver/whatsapp/verify-code','/driver/login-simple']) if (!html.includes(item)) throw new Error('Formulario y conexión del conductor: falta ' + item);
+if (!html.includes("document.getElementById('driverLoginButton').addEventListener('click',function(){loginDriverAccount().catch")) throw new Error('El botón INGRESAR debe ejecutar directamente la validación de acceso.');
+if (!html.includes("document.getElementById('sendDriverCode').addEventListener('click',function(){registerDriverAccount().catch")) throw new Error('El botón REGISTRARME debe ejecutar directamente el registro.');
 if (html.includes('driverPassword') || html.includes('Tu solicitud quedará pendiente')) throw new Error('El registro no debe pedir contraseña ni aprobación manual.');
 
 console.log('OK: sintaxis, seguimiento GPS, solicitud de registro y aprobación, conexión/desconexión, liquidación 10% + tarifa variable, sin recargas ni saldo obligatorio, cancelación sin descuento, valoraciones y prioridad.');
