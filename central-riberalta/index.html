@@ -212,7 +212,7 @@ async function sendDriverRating(){
  finally{$('sendDriverRating').disabled=false}
 }
 
-let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0,chatBusy=false,chatSending=false;
+let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0,chatSeenIds=new Set(),chatBusy=false,chatSending=false;
 function chatHeaders(){
  if(chatRole==='driver') return driverHeaders();
  return {'Content-Type':'application/json','x-customer-phone':chatPhone};
@@ -225,7 +225,7 @@ async function openOrderChat(role){
  if(role==='passenger'&&!chatPhone)return alert('Ingresa el mismo teléfono usado para solicitar el servicio.');
  $('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;
  $('chatOverlay').classList.remove('hidden');$('chatMessages').innerHTML='';
- chatLastId=0;$('chatStatus').textContent='Conectando con el chat…';
+ chatLastId=0;chatSeenIds=new Set();$('chatStatus').textContent='Conectando con el chat…';
  if(chatPoll)clearInterval(chatPoll);
  chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},900);
  refreshOrderChat();
@@ -236,19 +236,22 @@ function closeOrderChat(){
  $('chatOverlay').classList.add('hidden');
 }
 function appendChatMessage(m){
- const id=Number(m.id);if(!Number.isFinite(id)||id<=chatLastId)return;
- chatLastId=id;
+ const id=Number(m.id);if(!Number.isSafeInteger(id)||id<1||chatSeenIds.has(id))return;
+ chatSeenIds.add(id);chatLastId=Math.max(chatLastId,id);
  const box=$('chatMessages'),mine=m.sender_role===(chatRole==='driver'?'conductor':'pasajero');
- const item=document.createElement('div');item.className='chat-bubble '+(mine?'chat-mine':'chat-theirs');
+ const item=document.createElement('div');item.className='chat-bubble '+(mine?'chat-mine':'chat-theirs');item.dataset.messageId=String(id);
  const body=document.createElement('div');body.textContent=m.body;
  const meta=document.createElement('div');meta.className='chat-meta';
  meta.textContent=(mine?'Tú':'La otra persona')+' · '+new Date(m.created_at).toLocaleTimeString('es-BO',{hour:'2-digit',minute:'2-digit'});
- item.append(body,meta);box.append(item);box.scrollTop=box.scrollHeight;
+ item.append(body,meta);
+ const before=[...box.children].find(node=>Number(node.dataset.messageId)>id);
+ if(before)box.insertBefore(item,before);else box.append(item);
+ box.scrollTop=box.scrollHeight;
 }
 async function refreshOrderChat(){
  if(!chatOrderId||chatBusy)return;chatBusy=true;
  try{
-  const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages?after_id='+chatLastId,{headers:chatHeaders(),cache:'no-store'});
+  const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages?after_id='+Math.max(0,chatLastId-50),{headers:chatHeaders(),cache:'no-store'});
   rows.sort((a,b)=>Number(a.id)-Number(b.id));
   rows.forEach(appendChatMessage);
   $('chatStatus').textContent='Conectado · mensajes sincronizados';
