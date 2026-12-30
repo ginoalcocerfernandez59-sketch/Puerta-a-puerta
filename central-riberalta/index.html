@@ -227,7 +227,7 @@ async function openOrderChat(role){
  $('chatOverlay').classList.remove('hidden');$('chatMessages').innerHTML='';
  chatLastId=0;$('chatStatus').textContent='Conectando con el chat…';
  if(chatPoll)clearInterval(chatPoll);
- chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},1200);
+ chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},900);
  refreshOrderChat();
  $('chatInput').focus();
 }
@@ -248,7 +248,7 @@ function appendChatMessage(m){
 async function refreshOrderChat(){
  if(!chatOrderId||chatBusy)return;chatBusy=true;
  try{
-  const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages?after_id='+chatLastId,{headers:chatHeaders()});
+  const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages?after_id='+chatLastId,{headers:chatHeaders(),cache:'no-store'});
   rows.sort((a,b)=>Number(a.id)-Number(b.id));
   rows.forEach(appendChatMessage);
   $('chatStatus').textContent='Conectado · mensajes sincronizados';
@@ -257,14 +257,16 @@ async function refreshOrderChat(){
 }
 async function sendOrderChatMessage(){
  const body=$('chatInput').value.trim();if(!body||!chatOrderId||chatSending)return;
- chatSending=true;$('chatInput').disabled=true;
+ const sendButton=$('chatInput').parentElement?.querySelector('button');
+ chatSending=true;$('chatInput').disabled=true;if(sendButton)sendButton.disabled=true;
+ $('chatStatus').textContent='Enviando mensaje…';
  try{
   const sent=await apiWithRetry('/orders/'+chatOrderId+'/messages',{method:'POST',headers:chatHeaders(),body:JSON.stringify({body})});
   $('chatInput').value='';appendChatMessage(sent);
   $('chatStatus').textContent='Mensaje enviado · esperando respuesta';
   await refreshOrderChat();
- }catch(e){$('chatStatus').textContent='No se pudo enviar. Tu mensaje sigue escrito; vuelve a tocar ENVIAR. '+e.message}
- finally{chatSending=false;$('chatInput').disabled=false;$('chatInput').focus()}
+ }catch(e){$('chatStatus').textContent='No se pudo enviar. El texto se conservó para reintentar. '+e.message}
+ finally{chatSending=false;$('chatInput').disabled=false;if(sendButton)sendButton.disabled=false;$('chatInput').focus()}
 }
 $('chatInput')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendOrderChatMessage()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&chatOrderId&&!$('chatOverlay').classList.contains('hidden'))refreshOrderChat()});
