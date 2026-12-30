@@ -14,6 +14,18 @@ if (server.includes('commission_amount=ROUND(($1 * 10 / 100)')) throw new Error(
 const requiredUi = ['onlineDriversStatus','refreshOnlineDrivers','renderOnlineDrivers','/driver/presence', 'Taxi Auto','Taxi Moto','Delivery','driverMap','customerLiveMap','router.project-osrm.org/route/v1/driving','customerTrailLine','Total a pagar al conductor','finalFare','function complete()','startGPS()'];
 for (const item of requiredUi) if (!html.includes(item)) throw new Error('Interfaz: falta ' + item);
 if (!html.includes("localStorage.setItem('central-active-order'")) throw new Error('No se guarda el seguimiento del pasajero.');
+const requiredChat = [
+  "app.get('/api/orders/:id/messages'",
+  "app.post('/api/orders/:id/messages'",
+  "async function authorizeOrderParty",
+  "chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},900)",
+  "localStorage.setItem('central-active-order-phone',phone)",
+  "localStorage.getItem('central-active-order-phone')",
+  "await refreshOrderChat();"
+];
+for (const item of requiredChat) if (!html.includes(item) && !server.includes(item)) throw new Error('Chat conductor-pasajero: falta ' + item);
+if (html.includes("appendChatMessage(sent)")) throw new Error('El chat no debe adelantar el cursor y saltarse mensajes simultáneos.');
+
 const requiredSettlement = ["commission_rate=10","service_fee_amount","fee_condition","feeCondition === 'lluvia' ? 2","feeCondition === 'noche' ? 3","owner_total"];
 for (const item of requiredSettlement) if (!server.includes(item)) throw new Error('Liquidación de servicios: falta ' + item);
 if (server.includes("wallet_balance=wallet_balance-1") || server.includes("wallet_balance>=1")) throw new Error('No debe exigirse ni descontarse saldo al conductor.');
