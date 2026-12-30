@@ -368,22 +368,33 @@ function renderWallet(balance){const amount=$('wallet').querySelector('.wallet-a
 async function refreshWallet(){return;}
 function syncDriverServiceOptions(){const vehicle=$('driverVehicle').value;document.querySelectorAll('input[name="driverService"]').forEach(el=>{const allowed=el.value==='Delivery'||(el.value==='Taxi Auto'&&vehicle==='Automóvil')||(el.value==='Taxi Moto'&&vehicle==='Moto');el.disabled=!allowed;if(!allowed)el.checked=false;});}
 async function enableDriverPush(){try{if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Este navegador no admite notificaciones push.');const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Permite las notificaciones para recibir pedidos con la pantalla apagada.');const keyResult=await api('/push/public-key');const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(keyResult.publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(keyResult.publicKey.length/4)*4,'=')),c=>c.charCodeAt(0))});await api('/driver/push-subscription',{method:'POST',headers:driverHeaders(),body:JSON.stringify({subscription:subscription.toJSON(),city:$('driverCity').value})});message('ds','Notificaciones activadas. Recibirás avisos de nuevas solicitudes aunque bloquees la pantalla.');}catch(e){message('ds','No se pudieron activar las notificaciones: '+e.message);}}
-async function loadOrders(){
- if(driverFinalizeBusy)return;
- if(!$('driverName').value.trim())return message('ds','Ingresa tu nombre de conductor.');
+async function loadOrders(pollOnly=false){
+ if(window.__centralOrdersBusy)return;
+ window.__centralOrdersBusy=true;
+ if(driverFinalizeBusy){window.__centralOrdersBusy=false;return;}
+ if(!$('driverName').value.trim()){window.__centralOrdersBusy=false;return message('ds','Ingresa tu nombre de conductor.');}
  const selectedServices=[...document.querySelectorAll('input[name="driverService"]:checked')].map(x=>x.value);
- if(!selectedServices.length)return message('ds','Selecciona al menos un servicio: Taxi Auto, Taxi Moto o Delivery.');
- localStorage.setItem('central-driver-name',$('driverName').value.trim());
- try{
-  await registerDriverDevice();
-  await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});
-  localStorage.setItem('central-driver-online','1');
-  await enableDriverPush();
-  localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);
-  localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
-  startGPS();
- }catch(e){
-  const errText=String(e.message||e);if(/teléfono no está registrado|no tiene acceso activo|registra nuevamente el dispositivo|no se pudieron validar|sesión/i.test(errText)){localStorage.removeItem('central-driver-online');localStorage.removeItem('central-driver-device');$('driverAccountFields').classList.remove('hidden');$('driverAccountFields').classList.remove('hidden');$('driverLoginButton').textContent='INGRESAR';message('ds','Tu sesión anterior ya no es válida. Ingresa nuevamente con tu número de WhatsApp y carnet de identidad. '+errText);}else message('ds','No se pudieron validar tus datos o guardar tus servicios: '+errText);return;
+ if(!selectedServices.length&&!pollOnly){window.__centralOrdersBusy=false;return message('ds','Selecciona al menos un servicio: Taxi Auto, Taxi Moto o Delivery.');}
+ if(!pollOnly){
+  localStorage.setItem('central-driver-name',$('driverName').value.trim());
+  try{
+   await registerDriverDevice();
+   await api('/driver/preferences',{method:'POST',headers:driverHeaders(),body:JSON.stringify({vehicle_type:$('driverVehicle').value,service_types:selectedServices})});
+   localStorage.setItem('central-driver-online','1');
+   localStorage.setItem('central-driver-vehicle',$('driverVehicle').value);
+   localStorage.setItem('central-driver-services',JSON.stringify(selectedServices));
+   startGPS();
+   // Push is optional; never block the live request screen on a permission prompt.
+   enableDriverPush().catch(()=>{});
+  }catch(e){
+   const errText=String(e.message||e);
+   if(/teléfono no está registrado|no tiene acceso activo|registra nuevamente el dispositivo|no se pudieron validar|sesión/i.test(errText)){
+    localStorage.removeItem('central-driver-online');localStorage.removeItem('central-driver-device');
+    $('driverAccountFields').classList.remove('hidden');$('driverLoginButton').textContent='INGRESAR';
+    message('ds','Tu sesión anterior ya no es válida. Ingresa nuevamente con tu número de WhatsApp y carnet de identidad. '+errText);
+   }else message('ds','No se pudieron validar tus datos o guardar tus servicios: '+errText);
+   window.__centralOrdersBusy=false;return;
+  }
  }
  try{await refreshWallet();refreshRechargeStatus();}catch(e){}
  if(!activeOrder){try{const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');if(saved&&saved.driver===$('driverName').value.trim()){activeOrder=saved;showDriverRoute(saved);startGPS();}}catch{}}
@@ -423,6 +434,7 @@ async function loadOrders(){
   });
   message('ds','Conectado. Solicitudes nuevas: '+pending.length);
  }catch(e){message('ds','No se pudo conectar: '+e.message);}
+ finally{window.__centralOrdersBusy=false;}
 }
 function showIncomingRequest(o){if(!o||activeOrder)return;const overlay=$('incomingOverlay');if(!overlay)return;const amount=o.estimated_fare??o.fare;$('incomingKind').textContent=o.service==='Delivery'?'📦 DELIVERY':o.service==='Taxi Moto'?'🏍️ TAXI MOTO':'🚕 TAXI AUTO';$('incomingFare').textContent=amount!==null&&amount!==undefined&&amount!==''?'TARIFA: Bs '+Number(amount).toFixed(2):'TARIFA: POR CONFIRMAR';$('incomingDetails').textContent='Cliente: '+o.customer+'\nTeléfono: '+o.phone+(o.service==='Delivery'?'\nDETALLE DEL PEDIDO:\n'+(o.details||'Sin detalle'):'')+'\nRecogida: '+o.pickup+'\nDestino: '+o.destination;overlay.classList.remove('hidden');startRequestAlarm();$('incomingAccept').onclick=async()=>{stopRequestAlarm();await accept(o)};$('incomingReject').onclick=async()=>{stopRequestAlarm();overlay.classList.add('hidden');await rejectOrder(o)}}
 async function rejectOrder(o){
