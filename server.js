@@ -310,15 +310,15 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
    let created;
    if(matches.rowCount===1){
     created=await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-      code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',
+      code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=TRUE,approval_status='approved',
       device_token_hash=NULL,online_seen_at=NULL,updated_at=NOW() WHERE id=$7 RETURNING id,name`,
      [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone,matches.rows[0].id]);
    }else{
     created=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
-      VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending') RETURNING id,name`,
+      VALUES($1,$2,$3,$4,$5,$6,$6,TRUE,'approved') RETURNING id,name`,
      [name,otp.first_name,otp.last_name,otp.identity_number,internal,phone]);
    }
-   return res.status(201).json({ok:true,driver:{...created.rows[0],active:false,approval_status:'pending'},message:'WhatsApp verificado. Tu solicitud quedó pendiente de aprobación por CENTRAL RIBERALTA.'});
+   return res.status(201).json({ok:true,driver:{...created.rows[0],active:true,approval_status:'approved'},message:'WhatsApp verificado. Tu cuenta de conductor quedó activada automáticamente.'});
   }
   const account=await pool.query('SELECT id,name,active,vehicle_type,service_types FROM drivers WHERE login_phone=$1 OR whatsapp_phone=$1 LIMIT 1',[phone]);
   const d=account.rows[0];
@@ -327,39 +327,7 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
   res.json({ok:true,token,driver:{id:d.id,name:d.name,active:d.active,vehicle_type:d.vehicle_type,service_types:d.service_types}});
  }catch(err){if(err.code==='23505')return res.status(409).json({error:'El carnet, WhatsApp o nombre ya está registrado.'});console.error('Verificación de código:',err);res.status(503).json({error:'No se pudo completar la verificación.'});}
 });
-app.post('/api/driver/register-request', async (req,res) => {
-  const firstName=String(req.body?.first_name||'').trim(), lastName=String(req.body?.last_name||'').trim();
-  const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
-  const phone=normalizeDriverPhone(req.body?.phone);
-  if(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)||!phone)
-    return res.status(400).json({error:'Completa nombre, apellido, carnet válido y WhatsApp de 8 dígitos.'});
-  const name=(firstName+' '+lastName).trim();
-  try {
-    // Re-registration is open to every driver. Reuse the existing account when
-    // the identity/phone point to exactly one record; require admin review if
-    // those details point to different old accounts.
-    const matches=await pool.query(
-      'SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 ORDER BY id LIMIT 2',
-      [identity,phone]
-    );
-    if(matches.rowCount>1)
-      return res.status(409).json({error:'Tus datos aparecen en más de una cuenta anterior. CENTRAL RIBERALTA debe unificarlas desde administración.'});
-    const codeHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
-    if(matches.rowCount===1){
-      await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',device_token_hash=NULL,
-        online_seen_at=NULL,updated_at=NOW() WHERE id=$7`,
-        [name,firstName,lastName,identity,codeHash,phone,matches.rows[0].id]);
-    } else {
-      await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
-        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending')`,[name,firstName,lastName,identity,codeHash,phone]);
-    }
-    return res.status(200).json({ok:true,message:'Nuevo registro recibido. Tu cuenta anterior fue reiniciada y CENTRAL RIBERALTA debe aprobar nuevamente tu solicitud antes de conectarte.'});
-  } catch(err) {
-    if(err.code==='23505')return res.status(409).json({error:'Uno de esos datos está asociado a otra cuenta. CENTRAL RIBERALTA debe revisarlo desde administración.'});
-    console.error('Solicitud de registro:',err);return res.status(503).json({error:'No se pudo guardar el nuevo registro. Intenta nuevamente.'});
-  }
-});
+app.post('/api/driver/register-request', (_req,res) => res.status(410).json({error:'Para registrarte debes verificar tu número de WhatsApp con el código de 6 dígitos. Usa el botón SOLICITAR REGISTRO.'}));
 app.post('/api/driver/login-simple', async (req,res) => {
   const phone=normalizeDriverPhone(req.body?.phone);
   const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
