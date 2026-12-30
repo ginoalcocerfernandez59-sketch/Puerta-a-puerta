@@ -34,9 +34,12 @@ const requiredFareUi = ['fareEstimate','scheduleFareQuote','latestQuote?.estimat
 for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('Interfaz de tarifas: falta ' + item);
 
 
+const requiredInvitations = ["CREATE TABLE IF NOT EXISTS driver_invitations","app.post('/api/admin/driver-invitations'","invitation_token","INTERVAL '7 days'","used_at IS NULL","active=TRUE","driver_invitations SET used_at=NOW()"];
+for (const item of requiredInvitations) if (!server.includes(item)) throw new Error('Invitaciones personales: falta ' + item);
+if (!html.includes("new URLSearchParams(location.search).get('inv')")) throw new Error('La app debe leer el enlace de invitación.');
 const requiredDriverRegistration = ["app.post('/api/driver/register-request'", "app.post('/api/driver/login-simple'", "identity_number", "active)", "Tu solicitud está pendiente de aprobación"];
 for (const item of requiredDriverRegistration) if (!server.includes(item)) throw new Error('Registro y aprobación del conductor: falta ' + item);
-for (const item of ['driverFirstName','driverLastName','driverIdentity','SOLICITAR REGISTRO','CONECTARSE EN LÍNEA','DESCONECTARSE','/driver/register-request','/driver/login-simple']) if (!html.includes(item)) throw new Error('Formulario y conexión del conductor: falta ' + item);
+for (const item of ['driverFirstName','driverLastName','driverIdentity','COMPLETAR REGISTRO','CONECTARSE EN LÍNEA','DESCONECTARSE','/driver/register-request','/driver/login-simple']) if (!html.includes(item)) throw new Error('Formulario y conexión del conductor: falta ' + item);
 if (html.includes('driverPassword') || html.includes('verifyDriverWhatsapp')) throw new Error('El registro no debe pedir contraseña ni código WhatsApp.');
 
 console.log('OK: sintaxis, seguimiento GPS, solicitud de registro y aprobación, conexión/desconexión, liquidación 10% + tarifa variable, sin recargas ni saldo obligatorio, cancelación sin descuento, valoraciones y prioridad.');
