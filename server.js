@@ -509,19 +509,37 @@ app.get('/api/orders', async (req, res) => {
 function validOrderId(id) { return /^\d+$/.test(id); }
 
 async function authorizeOrderParty(req, res) {
-  const driverName = (req.get('x-driver-name') || '').trim();
-  const driverAccount = await findDriverAccount(driverName);
-  const isDriver = Boolean(driverAccount && driverAccount.active);
-  const phone = (req.get('x-customer-phone') || '').trim();
-  if (isDriver && driverName) {
-    const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND driver=$2', [req.params.id, driverName]);
-    if (found.rowCount) return { role: 'conductor', name: driverName };
+  // El conductor se autentica por el token del dispositivo, no por el nombre escrito.
+  const token = (req.get('x-driver-device') || '').trim();
+  if (/^[a-f0-9]{64}$/i.test(token)) {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const accountResult = await pool.query(
+      'SELECT id,name,active FROM drivers WHERE device_token_hash=$1 LIMIT 1',
+      [tokenHash]
+    );
+    const account = accountResult.rows[0];
+    if (account && account.active) {
+      const assigned = await pool.query(
+        `SELECT id FROM orders WHERE id=$1
+         AND LOWER(translate(TRIM(driver),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
+             LOWER(translate(TRIM($2),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))`,
+        [req.params.id, account.name]
+      );
+      if (assigned.rowCount) return { role: 'conductor', name: account.name };
+    }
   }
+  // Normalizar el teléfono evita rechazos por espacios, guiones o prefijos.
+  const phone = (req.get('x-customer-phone') || '').trim();
   if (phone) {
-    const found = await pool.query('SELECT id FROM orders WHERE id=$1 AND phone=$2', [req.params.id, phone]);
+    const found = await pool.query(
+      `SELECT id FROM orders WHERE id=$1
+       AND regexp_replace(phone,'[^0-9]','','g') =
+           regexp_replace($2,'[^0-9]','','g')`,
+      [req.params.id, phone]
+    );
     if (found.rowCount) return { role: 'pasajero', name: phone };
   }
-  res.status(403).json({ error: 'No tienes acceso a esta solicitud.' });
+  res.status(403).json({ error: 'No tienes acceso a esta solicitud. Verifica el teléfono del pedido o el dispositivo registrado del conductor.' });
   return null;
 }
 
