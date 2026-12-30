@@ -36,7 +36,7 @@ for (const item of requiredFareUi) if (!html.includes(item)) throw new Error('In
 
 const requiredInvitations = ["CREATE TABLE IF NOT EXISTS driver_invitations","app.post('/api/admin/driver-invitations'","invitation_token","INTERVAL '7 days'","used_at IS NULL","active=TRUE","driver_invitations SET used_at=NOW()"];
 for (const item of requiredInvitations) if (!server.includes(item)) throw new Error('Invitaciones personales: falta ' + item);
-if (!server.includes("https://puerta-a-puerta-nsev.onrender.com")) throw new Error('La invitación debe abrir la URL real de la aplicación cliente/conductor.');
+if (!server.includes("https://central-riberalta.onrender.com")) throw new Error('La invitación debe abrir la URL real de la aplicación cliente/conductor.');
 if (!server.includes("active=TRUE,approval_status='approved'")) throw new Error('El registro por invitación debe activar al conductor automáticamente.');
 if (!server.includes("FOR UPDATE")) throw new Error('El uso de la invitación debe bloquearse transaccionalmente para impedir dobles registros.');
 if (!html.includes("history.replaceState(null,'',location.pathname+'#driver')")) throw new Error('El enlace usado debe salir de la URL tras completar el registro.');
