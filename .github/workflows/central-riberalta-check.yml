@@ -1,0 +1,19 @@
+name: Central Riberalta checks
+on:
+  pull_request:
+    paths:
+      - 'server.js'
+      - 'central-riberalta/**'
+      - 'central-riberalta-admin/**'
+      - 'scripts/check.js'
+      - 'package.json'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
