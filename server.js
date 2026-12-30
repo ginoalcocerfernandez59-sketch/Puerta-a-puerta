@@ -960,7 +960,7 @@ app.post('/api/admin/driver-invitations', requireOwner, async (_req,res) => {
     const token=crypto.randomBytes(32).toString('hex');
     const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
     const created=await pool.query("INSERT INTO driver_invitations(token_hash,expires_at) VALUES($1,NOW()+INTERVAL '7 days') RETURNING expires_at",[tokenHash]);
-    const appUrl=(process.env.CENTRAL_APP_URL||'https://puerta-a-puerta-nsev.onrender.com');
+    const appUrl=(process.env.CENTRAL_APP_URL||'https://central-riberalta.onrender.com');
     const cleanAppUrl=appUrl.endsWith('/')?appUrl.slice(0,-1):appUrl;
     res.status(201).json({ok:true,expires_at:created.rows[0].expires_at,invite_url:cleanAppUrl+'/?inv='+token+'#driver'});
   } catch(err){console.error('Crear invitación de conductor:',err);res.status(503).json({error:'No se pudo crear la invitación personal.'});}
