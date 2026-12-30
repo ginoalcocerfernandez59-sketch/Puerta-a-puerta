@@ -97,7 +97,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0)`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS vehicle_type TEXT`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS service_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`);
-  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS online_latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_longitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS online_seen_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS online_latitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_longitude DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS online_city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS online_seen_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS is_online BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS priority_score INTEGER NOT NULL DEFAULT 100, ADD COLUMN IF NOT EXISTS completed_trips INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rejected_requests INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cancellation_blocks INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rule_violations INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rule_blocked_until TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS rating_sum INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS rating_count INTEGER NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS average_rating NUMERIC(3,2) NOT NULL DEFAULT 5.00`);
   await pool.query(`CREATE TABLE IF NOT EXISTS passenger_sanctions (phone TEXT PRIMARY KEY, false_reports INTEGER NOT NULL DEFAULT 0, blocks_count INTEGER NOT NULL DEFAULT 0, blocked_until TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_rule_violations (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, reason TEXT NOT NULL, violation_number INTEGER NOT NULL, sanction TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
@@ -376,7 +376,7 @@ app.post('/api/driver/login',(_req,res)=>res.status(410).json({error:'El ingreso
 
 app.post('/api/driver/offline', requireDriver, async (req,res) => {
   try {
-    await pool.query('UPDATE drivers SET online_seen_at=NULL,updated_at=NOW() WHERE id=$1',[req.driverAccount.id]);
+    await pool.query('UPDATE drivers SET is_online=FALSE,online_seen_at=NULL,updated_at=NOW() WHERE id=$1',[req.driverAccount.id]);
     res.json({ok:true,online:false});
   } catch(err){console.error('Desconexión de conductor:',err);res.status(503).json({error:'No se pudo registrar la desconexión.'});}
 });
@@ -399,7 +399,7 @@ app.get('/api/drivers/online', async (req,res) => {
       SELECT d.id,d.name,d.vehicle_type,d.online_latitude AS latitude,d.online_longitude AS longitude,
         CASE WHEN EXISTS(SELECT 1 FROM orders o WHERE o.driver=d.name AND o.status IN ('Aceptado','Conductor llegó','Viaje en curso')) THEN 'Ocupado' ELSE 'Disponible' END AS status
       FROM drivers d
-      WHERE d.active=TRUE AND d.online_city=$1 AND d.online_seen_at>NOW()-INTERVAL '60 seconds'
+      WHERE d.active=TRUE AND d.is_online=TRUE AND d.online_city=$1 AND d.online_seen_at>NOW()-INTERVAL '60 seconds'
         AND d.online_latitude IS NOT NULL AND d.online_longitude IS NOT NULL
       ORDER BY d.name
     `,[city]);
@@ -1058,7 +1058,7 @@ app.post('/api/driver/push-subscription', requireDriver, async (req,res) => {
 async function notifyEligibleDrivers(order) {
   const result=await pool.query(`SELECT s.id,s.subscription,d.priority_score,d.completed_trips,d.rejected_requests FROM driver_push_subscriptions s
     JOIN drivers d ON d.id=s.driver_id
-    WHERE d.active=true AND (d.blocked_until IS NULL OR d.blocked_until<=NOW()) AND s.city=$1 AND $2=ANY(s.service_types)
+    WHERE d.active=true AND d.is_online=TRUE AND (d.blocked_until IS NULL OR d.blocked_until<=NOW()) AND s.city=$1 AND $2=ANY(s.service_types)
     AND ($2='Delivery' OR ($2='Taxi Auto' AND s.vehicle_type='Automóvil') OR ($2='Taxi Moto' AND s.vehicle_type='Moto'))
     ORDER BY d.priority_score DESC,d.completed_trips DESC,d.rejected_requests ASC,s.updated_at ASC`,
     [order.city,order.service]);
@@ -1073,7 +1073,7 @@ app.post('/api/driver/preferences', requireDriver, async (req,res) => {
   if (selected.includes('Taxi Auto') && vehicle !== 'Automóvil') return res.status(400).json({error:'Para Taxi Auto debes seleccionar Automóvil.'});
   if (selected.includes('Taxi Moto') && vehicle !== 'Moto') return res.status(400).json({error:'Para Taxi Moto debes seleccionar Moto.'});
   try {
-    const result = await pool.query('UPDATE drivers SET vehicle_type=$1, service_types=$2, updated_at=NOW() WHERE id=$3 RETURNING name,vehicle_type,service_types', [vehicle, selected, req.driverAccount.id]);
+    const result = await pool.query('UPDATE drivers SET vehicle_type=$1, service_types=$2, is_online=TRUE, updated_at=NOW() WHERE id=$3 RETURNING name,vehicle_type,service_types,is_online', [vehicle, selected, req.driverAccount.id]);
     if (!result.rowCount) return res.status(404).json({error:'No se encontró tu cuenta de conductor.'});
     res.json(result.rows[0]);
   } catch(err) { console.error(err); res.status(503).json({error:'No se pudieron guardar tus servicios.'}); }
