@@ -147,6 +147,7 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query('CREATE INDEX IF NOT EXISTS order_messages_order_id_id_idx ON order_messages(order_id,id)');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS order_locations (
       order_id BIGINT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
@@ -716,18 +717,22 @@ app.post('/api/orders/:id/driver-rating', requireDriver, async (req,res) => {
 });
 
 app.get('/api/orders/:id/messages', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Solicitud no válida.' });
   try {
     const party = await authorizeOrderParty(req, res);
     if (!party) return;
+    const afterId = Math.max(0, Number.parseInt(req.query.after_id,10)||0);
     const result = await pool.query(
       'SELECT id,sender_role,sender_name,body,created_at FROM order_messages WHERE order_id=$1 AND id>$2 ORDER BY id ASC LIMIT 100',
-      [req.params.id, Math.max(0, Number.parseInt(req.query.after_id,10)||0)]
+      [req.params.id, afterId]
     );
     res.json(result.rows);
   } catch (err) {
-    console.error(err);
-    res.status(503).json({ error: 'No se pudo cargar el chat.' });
+    console.error('Carga de chat de carrera:', err);
+    res.status(503).json({ error: 'No se pudo cargar el chat. Intenta nuevamente.' });
   }
 });
 
