@@ -85,6 +85,7 @@ async function initDb() {
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_whatsapp_phone_unique ON drivers(whatsapp_phone) WHERE whatsapp_phone IS NOT NULL`);
   await pool.query(`ALTER TABLE drivers ADD COLUMN IF NOT EXISTS first_name TEXT, ADD COLUMN IF NOT EXISTS last_name TEXT, ADD COLUMN IF NOT EXISTS identity_number TEXT, ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'approved'`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS drivers_identity_number_unique ON drivers(identity_number) WHERE identity_number IS NOT NULL`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS driver_invitations (id BIGSERIAL PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_whatsapp_codes (
     phone TEXT PRIMARY KEY, purpose TEXT NOT NULL CHECK (purpose IN ('register','login')),
     first_name TEXT, last_name TEXT, identity_number TEXT, code_hash TEXT NOT NULL,
@@ -331,34 +332,47 @@ app.post('/api/driver/register-request', async (req,res) => {
   const firstName=String(req.body?.first_name||'').trim(), lastName=String(req.body?.last_name||'').trim();
   const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
   const phone=normalizeDriverPhone(req.body?.phone);
+  const invitation=String(req.body?.invitation_token||'').trim().toLowerCase();
   if(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)||!phone)
     return res.status(400).json({error:'Completa nombre, apellido, carnet válido y WhatsApp de 8 dígitos.'});
+  if(!/^[a-f0-9]{64}$/.test(invitation))
+    return res.status(403).json({error:'Necesitas tu enlace personal de invitación para registrarte.'});
   const name=(firstName+' '+lastName).trim();
+  const tokenHash=crypto.createHash('sha256').update(invitation).digest('hex');
+  const internalHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
+  const client=await pool.connect();
+  let driverId=null;
   try {
-    // Re-registration is open to every driver. Reuse the existing account when
-    // the identity/phone point to exactly one record; require admin review if
-    // those details point to different old accounts.
-    const matches=await pool.query(
+    await client.query('BEGIN');
+    const invite=await client.query('SELECT id FROM driver_invitations WHERE token_hash=$1 AND used_at IS NULL AND expires_at>NOW() FOR UPDATE',[tokenHash]);
+    if(!invite.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'Este enlace ya fue utilizado o venció. Solicita una nueva invitación a CENTRAL RIBERALTA.'});}
+    const matches=await client.query(
       'SELECT id FROM drivers WHERE identity_number=$1 OR login_phone=$2 OR whatsapp_phone=$2 ORDER BY id LIMIT 2',
       [identity,phone]
     );
-    if(matches.rowCount>1)
-      return res.status(409).json({error:'Tus datos aparecen en más de una cuenta anterior. CENTRAL RIBERALTA debe unificarlas desde administración.'});
-    const codeHash=crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
+    if(matches.rowCount>1){await client.query('ROLLBACK');return res.status(409).json({error:'Tus datos aparecen asociados a más de una cuenta anterior. CENTRAL RIBERALTA debe revisar esos registros.'});}
     if(matches.rowCount===1){
-      await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',device_token_hash=NULL,
+      driverId=matches.rows[0].id;
+      await client.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
+        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=TRUE,approval_status='approved',device_token_hash=NULL,
         online_seen_at=NULL,updated_at=NOW() WHERE id=$7`,
-        [name,firstName,lastName,identity,codeHash,phone,matches.rows[0].id]);
+        [name,firstName,lastName,identity,internalHash,phone,driverId]);
     } else {
-      await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
-        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending')`,[name,firstName,lastName,identity,codeHash,phone]);
+      const created=await client.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
+        VALUES($1,$2,$3,$4,$5,$6,$6,TRUE,'approved') RETURNING id`,
+        [name,firstName,lastName,identity,internalHash,phone]);
+      driverId=created.rows[0].id;
     }
-    return res.status(200).json({ok:true,message:'Nuevo registro recibido. Tu cuenta anterior fue reiniciada y CENTRAL RIBERALTA debe aprobar nuevamente tu solicitud antes de conectarte.'});
+    await client.query('UPDATE driver_invitations SET used_at=NOW() WHERE id=$1',[invite.rows[0].id]);
+    await client.query('COMMIT');
+    const token=await issueDriverToken(driverId);
+    return res.status(201).json({ok:true,token,driver:{id:driverId,name,active:true},message:'Registro completado. Tu cuenta quedó activada.'});
   } catch(err) {
-    if(err.code==='23505')return res.status(409).json({error:'Uno de esos datos está asociado a otra cuenta. CENTRAL RIBERALTA debe revisarlo desde administración.'});
-    console.error('Solicitud de registro:',err);return res.status(503).json({error:'No se pudo guardar el nuevo registro. Intenta nuevamente.'});
-  }
+    await client.query('ROLLBACK').catch(()=>{});
+    if(err.code==='23505')return res.status(409).json({error:'El carnet o WhatsApp está asociado a otra cuenta. CENTRAL RIBERALTA debe revisar ese registro.'});
+    console.error('Registro con invitación personal:',err);
+    return res.status(503).json({error:'No se pudo completar el registro. Intenta nuevamente.'});
+  } finally {client.release();}
 });
 app.post('/api/driver/login-simple', async (req,res) => {
   const phone=normalizeDriverPhone(req.body?.phone);
@@ -939,6 +953,16 @@ app.post('/api/admin/recharge-requests/:id/reject', requireOwner, async (req,res
     if(!result.rowCount)return res.status(409).json({error:'La recarga no está pendiente o ya fue revisada.'});
     res.json(result.rows[0]);
   }catch(err){console.error(err);res.status(503).json({error:'No se pudo rechazar la recarga.'});}
+});
+
+app.post('/api/admin/driver-invitations', requireOwner, async (_req,res) => {
+  try {
+    const token=crypto.randomBytes(32).toString('hex');
+    const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+    const created=await pool.query("INSERT INTO driver_invitations(token_hash,expires_at) VALUES($1,NOW()+INTERVAL '7 days') RETURNING expires_at",[tokenHash]);
+    const appUrl=(process.env.CENTRAL_APP_URL||'https://central-riberalta.onrender.com').replace(/\\/$/,'');
+    res.status(201).json({ok:true,expires_at:created.rows[0].expires_at,invite_url:appUrl+'/?inv='+token+'#driver'});
+  } catch(err){console.error('Crear invitación de conductor:',err);res.status(503).json({error:'No se pudo crear la invitación personal.'});}
 });
 
 app.get('/api/admin/drivers', requireOwner, async (_req, res) => {
