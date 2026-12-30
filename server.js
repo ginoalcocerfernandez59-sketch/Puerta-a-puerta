@@ -330,7 +330,7 @@ app.post('/api/driver/whatsapp/verify-code',async(req,res)=>{
 });
 app.post('/api/driver/register-request', async (req,res) => {
   const firstName=String(req.body?.first_name||'').trim(), lastName=String(req.body?.last_name||'').trim();
-  const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
+  const identity=String(req.body?.identity_number||'').replace(/[\s-]/g,'').toUpperCase();
   const phone=normalizeDriverPhone(req.body?.phone);
   const invitation=String(req.body?.invitation_token||'').trim().toLowerCase();
   if(!firstName||firstName.length>60||!lastName||lastName.length>60||!/^[A-Z0-9]{5,20}$/.test(identity)||!phone)
@@ -376,7 +376,7 @@ app.post('/api/driver/register-request', async (req,res) => {
 });
 app.post('/api/driver/login-simple', async (req,res) => {
   const phone=normalizeDriverPhone(req.body?.phone);
-  const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
+  const identity=String(req.body?.identity_number||'').replace(/[\s-]/g,'').toUpperCase();
   if(!phone||!/^[A-Z0-9]{5,20}$/.test(identity))return res.status(400).json({error:'Ingresa tu WhatsApp y carnet de identidad.'});
   try {
     const found=await pool.query('SELECT id,name,active FROM drivers WHERE (login_phone=$1 OR whatsapp_phone=$1) AND identity_number=$2 LIMIT 1',[phone,identity]);
@@ -960,8 +960,9 @@ app.post('/api/admin/driver-invitations', requireOwner, async (_req,res) => {
     const token=crypto.randomBytes(32).toString('hex');
     const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
     const created=await pool.query("INSERT INTO driver_invitations(token_hash,expires_at) VALUES($1,NOW()+INTERVAL '7 days') RETURNING expires_at",[tokenHash]);
-    const appUrl=(process.env.CENTRAL_APP_URL||'https://central-riberalta.onrender.com').replace(/\\/$/,'');
-    res.status(201).json({ok:true,expires_at:created.rows[0].expires_at,invite_url:appUrl+'/?inv='+token+'#driver'});
+    const appUrl=(process.env.CENTRAL_APP_URL||'https://central-riberalta.onrender.com');
+    const cleanAppUrl=appUrl.endsWith('/')?appUrl.slice(0,-1):appUrl;
+    res.status(201).json({ok:true,expires_at:created.rows[0].expires_at,invite_url:cleanAppUrl+'/?inv='+token+'#driver'});
   } catch(err){console.error('Crear invitación de conductor:',err);res.status(503).json({error:'No se pudo crear la invitación personal.'});}
 });
 
