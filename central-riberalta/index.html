@@ -219,7 +219,7 @@ async function registerDriverAccount(){
  const button=$('sendDriverCode');button.disabled=true;
  try{
   const r=await api('/driver/register-request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name,last_name,identity_number,phone,invitation_token:invitation})});
-  localStorage.setItem('central-driver-device',r.token);localStorage.setItem('central-driver-name',r.driver.name);localStorage.setItem('central-driver-phone',phone);
+  localStorage.setItem('central-driver-device',r.token);localStorage.setItem('central-driver-name',r.driver.name);localStorage.setItem('central-driver-phone',phone);history.replaceState(null,'',location.pathname+'#driver');
   $('driverName').value=r.driver.name;$('driverAccountFields').classList.add('hidden');button.textContent='REGISTRO COMPLETADO';
   message('ds','Registro completado y cuenta activada. Ya puedes conectarte para recibir solicitudes.');
  } catch(e){message('ds',e.message);}finally{button.disabled=false;}
