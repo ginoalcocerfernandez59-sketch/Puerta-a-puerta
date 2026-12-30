@@ -444,7 +444,7 @@ async function rejectOrder(o){
   stopRequestAlarm();$('incomingOverlay').classList.add('hidden');
   seenOrderIds.add(String(o.id));
   message('ds','Solicitud #'+o.id+' rechazada.');
-  await loadOrders();
+  await loadOrders(true);
  }catch(e){message('ds','No se pudo rechazar la solicitud: '+e.message);}
 }
 function resume(o){activeOrder=o;localStorage.setItem('central-active-driver-order',JSON.stringify(o));showDriverRoute(o);message('ds','Servicio #'+o.id+' retomado. Comprueba que el GPS esté activo.');startGPS()}
@@ -465,7 +465,7 @@ async function cancelActiveOrder(){
   else if(cancelled.driver_penalty)note+=' Cancelaciones registradas: '+cancelled.driver_penalty.cancellation_count+'/3.';
   if(cancelled.passenger_penalty?.blocked_until)note+=' El pasajero fue bloqueado temporalmente hasta '+new Date(cancelled.passenger_penalty.blocked_until).toLocaleString('es-BO')+' por solicitud falsa/no presentado.';
   message('ds',note);
-  await loadOrders();
+  await loadOrders(true);
  }catch(e){message('ds','No se pudo cancelar el servicio: '+e.message)}
 }
 function parseCoord(s){const m=String(s||'').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?[Number(m[1]),Number(m[2])]:null}
@@ -530,7 +530,7 @@ $('customerCity').addEventListener('change',changeCustomerCity);$('driverCity').
 $('customerMapCity').textContent=$('customerCity').value;$('driverMapCity').textContent=$('driverCity').value;
 map.setView(cityCenter($('customerCity').value),14);driverMap.setView(cityCenter($('driverCity').value),14);
 window.addEventListener('load',()=>setTimeout(()=>{map.invalidateSize(true);driverMap.invalidateSize(true)},300));
-setInterval(()=>{if(localStorage.getItem('central-driver-online')==='1'&&!$('d').classList.contains('hidden')&&$('driverName').value.trim())loadOrders()},5000);
+setInterval(()=>{if(localStorage.getItem('central-driver-online')==='1'&&!$('d').classList.contains('hidden')&&$('driverName').value.trim())loadOrders(true)},5000);
 setInterval(refreshOnlineDrivers,10000);refreshOnlineDrivers();
 const saved=localStorage.getItem('central-phone');if(saved){$('phone').value=saved;refreshPassengerHistory()}$('phone').addEventListener('change',refreshPassengerHistory);$('phone').addEventListener('blur',refreshPassengerHistory);const savedDriver=localStorage.getItem('central-driver-name');if(savedDriver)$('driverName').value=savedDriver;const savedDriverPhone=localStorage.getItem('central-driver-phone');if(savedDriverPhone)$('driverPhone').value=savedDriverPhone;const rememberedDriverToken=localStorage.getItem('central-driver-device');if(rememberedDriverToken){$('driverLoginButton').textContent='INGRESAR';message('ds','Sesión anterior encontrada. Ingresa tu carnet y pulsa INGRESAR para validar el acceso.');}localStorage.removeItem('central-driver-key');const savedVehicle=localStorage.getItem('central-driver-vehicle');if(savedVehicle)$('driverVehicle').value=savedVehicle;try{const savedServices=JSON.parse(localStorage.getItem('central-driver-services')||'[]');document.querySelectorAll('input[name="driverService"]').forEach(el=>el.checked=savedServices.includes(el.value));}catch{}syncDriverServiceOptions();const savedOrder=localStorage.getItem('central-active-order');if(saved&&savedOrder){$('tracking').classList.remove('hidden');watchCustomer(savedOrder,saved)}
 </script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}))}</script></body></html>
