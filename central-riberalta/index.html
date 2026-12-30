@@ -212,7 +212,62 @@ async function sendDriverRating(){
  finally{$('sendDriverRating').disabled=false}
 }
 
-let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0;function chatHeaders(){return chatRole==='driver'?driverHeaders():{'Content-Type':'application/json','x-customer-phone':chatPhone}}async function openOrderChat(role){const order=role==='driver'?activeOrder:{id:localStorage.getItem('central-active-order')};if(!order?.id)return alert('No hay una carrera vinculada al chat.');chatOrderId=String(order.id);chatRole=role;chatPhone=$('phone')?.value.trim()||lastPhone||'';if(role==='passenger'&&!chatPhone)return alert('Ingresa el mismo teléfono usado para solicitar el servicio.');$('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;$('chatOverlay').classList.remove('hidden');$('chatMessages').innerHTML='';chatLastId=0;await refreshOrderChat();if(chatPoll)clearInterval(chatPoll);chatPoll=setInterval(refreshOrderChat,2500);$('chatInput').focus()}function closeOrderChat(){if(chatPoll)clearInterval(chatPoll);chatPoll=null;$('chatOverlay').classList.add('hidden')}async function refreshOrderChat(){if(!chatOrderId)return;try{const rows=await api('/orders/'+chatOrderId+'/messages',{headers:chatHeaders()});const box=$('chatMessages');for(const m of rows){if(Number(m.id)<=chatLastId)continue;chatLastId=Math.max(chatLastId,Number(m.id));const mine=m.sender_role===chatRole;const item=document.createElement('div');item.className='chat-bubble '+(mine?'chat-mine':'chat-theirs');const body=document.createElement('div');body.textContent=m.body;const meta=document.createElement('div');meta.className='chat-meta';meta.textContent=(mine?'Tú':'La otra persona')+' · '+new Date(m.created_at).toLocaleTimeString('es-BO',{hour:'2-digit',minute:'2-digit'});item.append(body,meta);box.append(item)}box.scrollTop=box.scrollHeight;$('chatStatus').textContent='Mensajes actualizados.'}catch(e){$('chatStatus').textContent=e.message}}async function sendOrderChatMessage(){const body=$('chatInput').value.trim();if(!body||!chatOrderId)return;$('chatInput').disabled=true;try{await api('/orders/'+chatOrderId+'/messages',{method:'POST',headers:chatHeaders(),body:JSON.stringify({body})});$('chatInput').value='';await refreshOrderChat()}catch(e){$('chatStatus').textContent=e.message}finally{$('chatInput').disabled=false;$('chatInput').focus()}}$('chatInput')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendOrderChatMessage()}});
+let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0,chatBusy=false,chatSending=false;
+function chatHeaders(){
+ if(chatRole==='driver') return driverHeaders();
+ return {'Content-Type':'application/json','x-customer-phone':chatPhone};
+}
+async function openOrderChat(role){
+ const order=role==='driver'?activeOrder:{id:localStorage.getItem('central-active-order')};
+ if(!order?.id)return alert('No hay una carrera vinculada al chat.');
+ chatOrderId=String(order.id);chatRole=role;
+ chatPhone=$('phone')?.value.trim()||lastPhone||localStorage.getItem('central-phone')||'';
+ if(role==='passenger'&&!chatPhone)return alert('Ingresa el mismo teléfono usado para solicitar el servicio.');
+ $('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;
+ $('chatOverlay').classList.remove('hidden');$('chatMessages').innerHTML='';
+ chatLastId=0;$('chatStatus').textContent='Conectando con el chat…';
+ if(chatPoll)clearInterval(chatPoll);
+ await refreshOrderChat();
+ chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},1500);
+ $('chatInput').focus();
+}
+function closeOrderChat(){
+ if(chatPoll)clearInterval(chatPoll);chatPoll=null;
+ $('chatOverlay').classList.add('hidden');
+}
+function appendChatMessage(m){
+ const id=Number(m.id);if(!Number.isFinite(id)||id<=chatLastId)return;
+ chatLastId=id;
+ const box=$('chatMessages'),mine=m.sender_role===chatRole;
+ const item=document.createElement('div');item.className='chat-bubble '+(mine?'chat-mine':'chat-theirs');
+ const body=document.createElement('div');body.textContent=m.body;
+ const meta=document.createElement('div');meta.className='chat-meta';
+ meta.textContent=(mine?'Tú':'La otra persona')+' · '+new Date(m.created_at).toLocaleTimeString('es-BO',{hour:'2-digit',minute:'2-digit'});
+ item.append(body,meta);box.append(item);box.scrollTop=box.scrollHeight;
+}
+async function refreshOrderChat(){
+ if(!chatOrderId||chatBusy)return;chatBusy=true;
+ try{
+  const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages',{headers:chatHeaders()});
+  rows.sort((a,b)=>Number(a.id)-Number(b.id));
+  rows.forEach(appendChatMessage);
+  $('chatStatus').textContent='Conectado · mensajes sincronizados';
+ }catch(e){$('chatStatus').textContent='Sin conexión al chat. Reintentando… '+e.message}
+ finally{chatBusy=false}
+}
+async function sendOrderChatMessage(){
+ const body=$('chatInput').value.trim();if(!body||!chatOrderId||chatSending)return;
+ chatSending=true;$('chatInput').disabled=true;
+ try{
+  const sent=await apiWithRetry('/orders/'+chatOrderId+'/messages',{method:'POST',headers:chatHeaders(),body:JSON.stringify({body})});
+  $('chatInput').value='';appendChatMessage(sent);
+  $('chatStatus').textContent='Mensaje enviado · esperando respuesta';
+  await refreshOrderChat();
+ }catch(e){$('chatStatus').textContent='No se pudo enviar. Tu mensaje sigue escrito; vuelve a tocar ENVIAR. '+e.message}
+ finally{chatSending=false;$('chatInput').disabled=false;$('chatInput').focus()}
+}
+$('chatInput')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendOrderChatMessage()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&chatOrderId&&!$('chatOverlay').classList.contains('hidden'))refreshOrderChat()});
 function driverHeaders(){return {'Content-Type':'application/json','x-driver-name':$('driverName').value.trim(),'x-driver-device':localStorage.getItem('central-driver-device')||''}}
 async function registerDriverDevice(){if(!localStorage.getItem('central-driver-device'))throw new Error('Primero ingresa con tu WhatsApp y carnet después de la aprobación.');localStorage.setItem('central-driver-name',$('driverName').value.trim());}
 async function registerDriverAccount(){
