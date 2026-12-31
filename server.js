@@ -343,23 +343,22 @@ app.post('/api/driver/register-simple', async (req,res) => {
     let saved;
     if(matches.rowCount===1) {
       saved=await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=TRUE,approval_status='approved',
-        device_token_hash=NULL,online_seen_at=NULL,updated_at=NOW() WHERE id=$7 RETURNING id,name,active`,
+        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',
+        device_token_hash=NULL,is_online=FALSE,online_seen_at=NULL,updated_at=NOW() WHERE id=$7 RETURNING id,name,active,approval_status`,
         [name,firstName,lastName,identity,crypto.randomBytes(32).toString('hex'),phone,matches.rows[0].id]);
     } else {
       saved=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
-        VALUES($1,$2,$3,$4,$5,$6,$6,TRUE,'approved') RETURNING id,name,active`,
+        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending') RETURNING id,name,active,approval_status`,
         [name,firstName,lastName,identity,crypto.randomBytes(32).toString('hex'),phone]);
     }
-    const token=await issueDriverToken(saved.rows[0].id);
-    return res.status(matches.rowCount?200:201).json({ok:true,token,driver:saved.rows[0],message:'Registro completado. Tu cuenta quedó activada automáticamente.'});
+    return res.status(matches.rowCount?200:201).json({ok:true,driver:saved.rows[0],message:'Solicitud enviada. CENTRAL RIBERALTA revisará tu registro y te avisará cuando sea aprobado.'});
   } catch(err) {
     if(err.code==='23505') return res.status(409).json({error:'El carnet o WhatsApp ya está asociado a otra cuenta.'});
-    console.error('Registro simple de conductor:',err);
-    return res.status(503).json({error:'No se pudo completar el registro. Intenta nuevamente.'});
+    console.error('Solicitud de registro de conductor:',err);
+    return res.status(503).json({error:'No se pudo enviar la solicitud. Intenta nuevamente.'});
   }
 });
-app.post('/api/driver/register-request', (_req,res) => res.status(410).json({error:'Para registrarte debes verificar tu número de WhatsApp con el código de 6 dígitos. Usa el botón SOLICITAR REGISTRO.'}));
+app.post('/api/driver/register-request', (_req,res) => res.status(410).json({error:'Usa el formulario de registro para enviar tu solicitud a Administración.'}));
 app.post('/api/driver/login-simple', async (req,res) => {
   const phone=normalizeDriverPhone(req.body?.phone);
   const identity=String(req.body?.identity_number||'').replace(/[\\s-]/g,'').toUpperCase();
