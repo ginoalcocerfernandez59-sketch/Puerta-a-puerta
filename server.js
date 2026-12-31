@@ -56,6 +56,7 @@ async function initDb() {
   `);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'Riberalta', ADD COLUMN IF NOT EXISTS fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'Pendiente', ADD COLUMN IF NOT EXISTS service_fee_amount NUMERIC(12,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS fee_condition TEXT NOT NULL DEFAULT 'normal'`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_confirmed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS payment_confirmed_by TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS driver_id BIGINT REFERENCES drivers(id)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS driver_push_subscriptions (id BIGSERIAL PRIMARY KEY, driver_id BIGINT NOT NULL REFERENCES drivers(id) ON DELETE CASCADE, endpoint TEXT NOT NULL UNIQUE, subscription JSONB NOT NULL, city TEXT NOT NULL DEFAULT 'Riberalta', service_types TEXT[] NOT NULL DEFAULT '{}', vehicle_type TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS estimated_km NUMERIC(10,3), ADD COLUMN IF NOT EXISTS estimated_fare NUMERIC(12,2), ADD COLUMN IF NOT EXISTS actual_km NUMERIC(10,3) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS vehicle_type TEXT, ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS cancellation_reason TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_arrival_response_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS passenger_rating INTEGER, ADD COLUMN IF NOT EXISTS passenger_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS passenger_rated_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS driver_rating INTEGER, ADD COLUMN IF NOT EXISTS driver_rating_comment TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS driver_rated_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orders ALTER COLUMN commission_rate SET DEFAULT 0, ALTER COLUMN commission_amount SET DEFAULT 0`);
@@ -522,9 +523,10 @@ async function authorizeOrderParty(req, res) {
     if (account && account.active) {
       const assigned = await pool.query(
         `SELECT id FROM orders WHERE id=$1
-         AND LOWER(translate(TRIM(driver),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
-             LOWER(translate(TRIM($2),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))`,
-        [req.params.id, account.name]
+         AND (driver_id=$2 OR (driver_id IS NULL AND
+           LOWER(translate(TRIM(driver),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN')) =
+           LOWER(translate(TRIM($3),'áéíóúüñÁÉÍÓÚÜÑ','aeiouunAEIOUUN'))))`,
+        [req.params.id, account.id, account.name]
       );
       if (assigned.rowCount) return { role: 'conductor', name: account.name };
     }
@@ -764,10 +766,10 @@ app.post('/api/orders/:id/accept', requireDriver, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
     const result = await pool.query(
-      `UPDATE orders SET status='Aceptado', driver=$1, vehicle_type=$2
-       WHERE id=$3 AND status='Pendiente' AND service=$4 AND city=$5
-       RETURNING id,service,city,status,driver,vehicle_type,created_at`,
-      [driver.trim(), vehicle_type, req.params.id, service, city]
+      `UPDATE orders SET status='Aceptado', driver=$1, driver_id=$2, vehicle_type=$3
+       WHERE id=$4 AND status='Pendiente' AND service=$5 AND city=$6
+       RETURNING id,service,city,status,driver,driver_id,vehicle_type,created_at`,
+      [driver.trim(), req.driverAccount.id, vehicle_type, req.params.id, service, city]
     );
     if (!result.rowCount) return res.status(409).json({ error: 'El pedido ya fue tomado, no está disponible o pertenece a otra ciudad.' });
     res.json(result.rows[0]);
