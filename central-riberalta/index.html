@@ -409,11 +409,16 @@ async function loadOrders(pollOnly=false){
  try{
   const rows=await api('/orders?city='+encodeURIComponent($('driverCity').value)+'&status=Pendiente',{headers:driverHeaders()});
   const pending=rows.filter(o=>o.status==='Pendiente');
-  if(!pending.length||activeOrder){stopRequestAlarm();$('incomingOverlay').classList.add('hidden')}
   const fresh=pending.filter(o=>!seenOrderIds.has(String(o.id)));
   pending.forEach(o=>seenOrderIds.add(String(o.id)));
-  if(fresh.length){startRequestAlarm();}
-  if(pending.length&&!activeOrder){showIncomingRequest(pending[0]);}
+  // Una carrera activa tiene prioridad: nunca mantener una alarma de otra solicitud.
+  if(activeOrder||!pending.length||document.hidden||$('d').classList.contains('hidden')){
+   stopRequestAlarm();
+   $('incomingOverlay').classList.add('hidden');
+  }else{
+   if(fresh.length)startRequestAlarm();
+   if(pending.length)showIncomingRequest(pending[0]);
+  }
   $('orders').innerHTML='';
   if(!rows.length){$('orders').textContent='No hay solicitudes pendientes.';}
   rows.forEach(o=>{
