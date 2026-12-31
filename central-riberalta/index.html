@@ -218,17 +218,30 @@ function chatHeaders(){
  return {'Content-Type':'application/json','x-customer-phone':chatPhone};
 }
 async function openOrderChat(role){
- const order=role==='driver'?activeOrder:{id:localStorage.getItem('central-active-order')};
- if(!order?.id)return alert('No hay una carrera vinculada al chat.');
- chatOrderId=String(order.id);chatRole=role;
+ chatRole=role;
  chatPhone=role==='passenger'?(localStorage.getItem('central-active-order-phone')||$('phone')?.value.trim()||lastPhone||localStorage.getItem('central-phone')||''):(localStorage.getItem('central-driver-phone')||'');
- if(role==='passenger'&&!chatPhone)return alert('Ingresa el mismo teléfono usado para solicitar el servicio.');
- $('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;
- $('chatOverlay').classList.remove('hidden');$('chatMessages').innerHTML='';
- chatLastId=0;chatSeenIds=new Set();$('chatStatus').textContent='Conectando con el chat…';
+ const order=role==='driver'?activeOrder:{id:localStorage.getItem('central-active-order')};
+ chatOrderId=order?.id?String(order.id):null;
+ // Abrir primero la ventana: la falta de datos locales no debe hacer que el botón parezca muerto.
+ $('chatOverlay').classList.remove('hidden');
+ $('chatMessages').innerHTML='';
+ $('chatTitle').textContent=chatOrderId?'CHAT · CARRERA #'+chatOrderId:'CHAT CON EL CONDUCTOR';
+ chatLastId=0;chatSeenIds=new Set();
+ $('chatStatus').textContent='Buscando la carrera vinculada…';
  if(chatPoll)clearInterval(chatPoll);
+ if(role==='passenger'&&!chatOrderId&&chatPhone){
+  try{
+   const rows=await apiWithRetry('/orders?phone='+encodeURIComponent(chatPhone),{cache:'no-store'});
+   const active=rows.find(x=>!['Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado'].includes(x.status));
+   if(active?.id){chatOrderId=String(active.id);localStorage.setItem('central-active-order',chatOrderId);localStorage.setItem('central-active-order-phone',chatPhone);$('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;}
+  }catch(e){$('chatStatus').textContent='No se pudo localizar tu carrera: '+e.message;}
+ }
+ if(role==='passenger'&&!chatPhone){$('chatStatus').textContent='Escribe el mismo número de WhatsApp que usaste para pedir el servicio.';$('chatInput').disabled=true;return;}
+ if(!chatOrderId){$('chatStatus').textContent='No encontramos una carrera activa vinculada a este teléfono.';$('chatInput').disabled=true;return;}
+ $('chatInput').disabled=false;
+ $('chatStatus').textContent='Conectando con el chat…';
  chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},900);
- refreshOrderChat();
+ await refreshOrderChat();
  $('chatInput').focus();
 }
 function closeOrderChat(){
