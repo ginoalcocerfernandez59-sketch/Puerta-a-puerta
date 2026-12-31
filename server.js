@@ -224,6 +224,18 @@ function newYearSurcharge(now = new Date()) {
   return (month === '12' && day === '31') || (month === '01' && day === '01') ? 3 : 0;
 }
 
+async function routeDistanceKm(pickup,destination){
+  const parse=(v)=>{const m=String(v||'').match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$/);return m?[Number(m[1]),Number(m[2])]:null};
+  const a=parse(pickup),b=parse(destination);
+  if(!a||!b||Math.abs(a[0])>90||Math.abs(b[0])>90||Math.abs(a[1])>180||Math.abs(b[1])>180)return null;
+  const url='https://router.project-osrm.org/route/v1/driving/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=false';
+  const response=await fetch(url,{signal:AbortSignal.timeout(10000)});
+  if(!response.ok)return null;
+  const data=await response.json();
+  const meters=Number(data.routes?.[0]?.distance);
+  return data.code==='Ok'&&Number.isFinite(meters)&&meters>0?Number((meters/1000).toFixed(3)):null;
+}
+
 app.post('/api/fare-quote', async (req,res) => {
   const {service,pickup,destination}=req.body||{};
   if(!['Taxi Auto','Taxi Moto'].includes(service)) return res.status(400).json({error:'La tarifa automática está disponible para Taxi Auto y Taxi Moto.'});
@@ -621,7 +633,7 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const orderResult = await client.query(`SELECT id,driver,status,service,actual_km,estimated_km,fare FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
+    const orderResult = await client.query(`SELECT id,driver,status,service,actual_km,estimated_km,fare,pickup,destination FROM orders WHERE id=$1 AND driver=$2 FOR UPDATE`, [req.params.id, driverName]);
     if (orderResult.rowCount && orderResult.rows[0].status === 'Completado') {
       await client.query('COMMIT');
       return res.json({ id: orderResult.rows[0].id, status: 'Completado', driver: driverName, fare: Number(orderResult.rows[0].fare || 0), already_completed: true });
@@ -633,8 +645,9 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
     const order=orderResult.rows[0];
     let fare;
     if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
-      const km=Number(order.actual_km||order.estimated_km||0);
-      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible. Activa el GPS o vuelve a calcular la ruta antes de finalizar.'});}
+      let km=Number(order.actual_km||order.estimated_km||0);
+      if(km<=0){try{km=Number(await routeDistanceKm(order.pickup,order.destination)||0);}catch(err){console.error('Recuperación de distancia para finalizar:',err);}}
+      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No se pudo recuperar la distancia del recorrido. Comprueba la conexión e inténtalo nuevamente.'});}
       const minimum=order.service==='Taxi Moto'?10:15, perKm=order.service==='Taxi Moto'?2:3;
       fare=Number((minimum+Math.max(0,km-1)*perKm+newYearSurcharge()).toFixed(2));
     }else{
@@ -667,15 +680,16 @@ app.post('/api/orders/:id/passenger-complete', async (req,res) => {
   const client=await pool.connect();
   try{
     await client.query('BEGIN');
-    const found=await client.query('SELECT id,phone,driver,status,service,actual_km,estimated_km,estimated_fare,fare FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);
+    const found=await client.query('SELECT id,phone,driver,status,service,actual_km,estimated_km,estimated_fare,fare,pickup,destination FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);
     if(!found.rowCount||found.rows[0].phone!==phone){await client.query('ROLLBACK');return res.status(403).json({error:'No se encontró el pedido con ese teléfono.'});}
     const order=found.rows[0];
     if(order.status==='Completado'){await client.query('COMMIT');return res.json({id:order.id,status:'Completado',fare:Number(order.fare||0),already_completed:true});}
     if(!['Viaje en curso','Conductor llegó'].includes(order.status)){await client.query('ROLLBACK');return res.status(409).json({error:'Solo puedes finalizar cuando el servicio está en curso.'});}
     let fare;
     if(order.service==='Taxi Moto'||order.service==='Taxi Auto'){
-      const km=Number(order.actual_km||order.estimated_km||0);
-      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible para calcular el precio.'});}
+      let km=Number(order.actual_km||order.estimated_km||0);
+      if(km<=0){try{km=Number(await routeDistanceKm(order.pickup,order.destination)||0);}catch(err){console.error('Recuperación de distancia para pasajero:',err);}}
+      if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No se pudo recuperar la distancia del recorrido. Comprueba la conexión e inténtalo nuevamente.'});}
       const minimum=order.service==='Taxi Moto'?10:15,perKm=order.service==='Taxi Moto'?2:3;
       fare=Number((minimum+Math.max(0,km-1)*perKm+newYearSurcharge()).toFixed(2));
     }else{
