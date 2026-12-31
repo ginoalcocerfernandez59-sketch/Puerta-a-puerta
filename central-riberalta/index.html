@@ -336,7 +336,7 @@ async function registerDriverAccount(){
   const r=await api('/driver/register-simple',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name,last_name,identity_number,phone})});
   localStorage.removeItem('central-driver-device');localStorage.removeItem('central-driver-name');localStorage.removeItem('central-driver-phone');
   $('driverName').value='';$('driverAccountFields').classList.add('hidden');
-  message('ds',r.message+' No podrás conectarte hasta que Administración apruebe tu solicitud.');
+  message('ds',r.message+' Ya puedes ingresar con tu WhatsApp y carnet.');
   button.textContent='SOLICITUD ENVIADA';
  }catch(e){message('ds',e.message||'No se pudo enviar la solicitud.');}
  finally{button.disabled=false;}
