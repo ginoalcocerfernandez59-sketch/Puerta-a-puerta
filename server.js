@@ -216,6 +216,14 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
+// Recargo especial de Año Nuevo: Bs 3 únicamente el 31 de diciembre y 1 de enero (hora de Bolivia).
+function newYearSurcharge(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const month = parts.find(p => p.type === 'month')?.value;
+  const day = parts.find(p => p.type === 'day')?.value;
+  return (month === '12' && day === '31') || (month === '01' && day === '01') ? 3 : 0;
+}
+
 app.post('/api/fare-quote', async (req,res) => {
   const {service,pickup,destination}=req.body||{};
   if(!['Taxi Auto','Taxi Moto'].includes(service)) return res.status(400).json({error:'La tarifa automática está disponible para Taxi Auto y Taxi Moto.'});
@@ -230,7 +238,7 @@ app.post('/api/fare-quote', async (req,res) => {
     if(data.code!=='Ok'||!data.routes?.[0]) throw new Error('No se encontró una ruta por calles.');
     const km=data.routes[0].distance/1000;
     const minimum=service==='Taxi Moto'?10:15, perKm=service==='Taxi Moto'?2:3;
-    const fare=minimum+Math.max(0,km-1)*perKm;
+    const fare=minimum+Math.max(0,km-1)*perKm+newYearSurcharge();
     res.json({estimated_km:Number(km.toFixed(3)),estimated_fare:Number(fare.toFixed(2)),currency:'BOB'});
   }catch(err){console.error('Cotización de tarifa:',err);res.status(503).json({error:'No se pudo calcular la ruta por calles. Intenta nuevamente.'});}
 });
@@ -621,9 +629,9 @@ app.patch('/api/orders/:id/complete', requireDriver, async (req, res) => {
       const km=Number(order.actual_km||order.estimated_km||0);
       if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible. Activa el GPS o vuelve a calcular la ruta antes de finalizar.'});}
       const minimum=order.service==='Taxi Moto'?10:15, perKm=order.service==='Taxi Moto'?2:3;
-      fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
+      fare=Number((minimum+Math.max(0,km-1)*perKm+newYearSurcharge()).toFixed(2));
     }else{
-      fare=Number(req.body?.fare);
+      fare=Number(req.body?.fare)+newYearSurcharge();
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'Indica un monto válido para el servicio.'});}
     }
     const feeCondition = ['lluvia','noche'].includes(req.body?.fee_condition) ? req.body.fee_condition : 'normal';
@@ -664,7 +672,7 @@ app.post('/api/orders/:id/passenger-complete', async (req,res) => {
       const minimum=order.service==='Taxi Moto'?10:15,perKm=order.service==='Taxi Moto'?2:3;
       fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
     }else{
-      fare=Number(order.fare??order.estimated_fare??req.body?.fare);
+      fare=Number(order.fare??order.estimated_fare??req.body?.fare)+newYearSurcharge();
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'No hay una tarifa válida registrada. Solicita al conductor que confirme el monto.'});}
     }
     const feeCondition = ['lluvia','noche'].includes(req.body?.fee_condition) ? req.body.fee_condition : 'normal';
