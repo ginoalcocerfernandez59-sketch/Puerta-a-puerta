@@ -349,8 +349,6 @@ async function loginDriverAccount(){
  catch(e){message('ds',e.message);}finally{button.disabled=false;}
 }
 async function refreshRechargeStatus(){return;}
-function adminHeaders(){return {'Content-Type':'application/json','x-admin-key':$('adminKey').value.trim()}}
-function toggleAdminPanel(){const panel=$('adminPanel');panel.classList.toggle('hidden');}
 let adminDriverRows=[];
 function filterAdminDrivers(){
  const q=($('adminDriverSearch')?.value||'').trim().toLowerCase(),f=$('adminDriverFilter')?.value||'Todos',list=$('adminDrivers');
