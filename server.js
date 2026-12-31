@@ -343,15 +343,15 @@ app.post('/api/driver/register-simple', async (req,res) => {
     let saved;
     if(matches.rowCount===1) {
       saved=await pool.query(`UPDATE drivers SET name=$1,first_name=$2,last_name=$3,identity_number=$4,
-        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=FALSE,approval_status='pending',
+        code_hash=$5,login_phone=$6,whatsapp_phone=$6,active=TRUE,approval_status='approved',
         device_token_hash=NULL,is_online=FALSE,online_seen_at=NULL,updated_at=NOW() WHERE id=$7 RETURNING id,name,active,approval_status`,
         [name,firstName,lastName,identity,crypto.randomBytes(32).toString('hex'),phone,matches.rows[0].id]);
     } else {
       saved=await pool.query(`INSERT INTO drivers(name,first_name,last_name,identity_number,code_hash,login_phone,whatsapp_phone,active,approval_status)
-        VALUES($1,$2,$3,$4,$5,$6,$6,FALSE,'pending') RETURNING id,name,active,approval_status`,
+        VALUES($1,$2,$3,$4,$5,$6,$6,TRUE,'approved') RETURNING id,name,active,approval_status`,
         [name,firstName,lastName,identity,crypto.randomBytes(32).toString('hex'),phone]);
     }
-    return res.status(matches.rowCount?200:201).json({ok:true,driver:saved.rows[0],message:'Solicitud enviada. CENTRAL RIBERALTA revisará tu registro y te avisará cuando sea aprobado.'});
+    return res.status(matches.rowCount?200:201).json({ok:true,driver:saved.rows[0],message:'Registro completado. Tu cuenta quedó activada automáticamente para conductores del grupo controlado de CENTRAL RIBERALTA.'});
   } catch(err) {
     if(err.code==='23505') return res.status(409).json({error:'El carnet o WhatsApp ya está asociado a otra cuenta.'});
     console.error('Solicitud de registro de conductor:',err);
