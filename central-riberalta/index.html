@@ -219,25 +219,58 @@ function chatHeaders(){
 }
 async function openOrderChat(role){
  chatRole=role;
- chatPhone=role==='passenger'?(localStorage.getItem('central-active-order-phone')||$('phone')?.value.trim()||lastPhone||localStorage.getItem('central-phone')||''):(localStorage.getItem('central-driver-phone')||'');
- const order=role==='driver'?activeOrder:{id:localStorage.getItem('central-active-order')};
- chatOrderId=order?.id?String(order.id):null;
- // Abrir primero la ventana: la falta de datos locales no debe hacer que el botón parezca muerto.
  $('chatOverlay').classList.remove('hidden');
  $('chatMessages').innerHTML='';
- $('chatTitle').textContent=chatOrderId?'CHAT · CARRERA #'+chatOrderId:'CHAT CON EL CONDUCTOR';
+ $('chatInput').disabled=true;
+ $('chatInput').value='';
  chatLastId=0;chatSeenIds=new Set();
- $('chatStatus').textContent='Buscando la carrera vinculada…';
- if(chatPoll)clearInterval(chatPoll);
- if(role==='passenger'&&!chatOrderId&&chatPhone){
+ if(chatPoll)clearInterval(chatPoll);chatPoll=null;
+ if(role==='passenger'){
+  chatPhone=localStorage.getItem('central-active-order-phone')||$('phone')?.value.trim()||lastPhone||localStorage.getItem('central-phone')||'';
+  chatOrderId=localStorage.getItem('central-active-order')||null;
+  $('chatTitle').textContent=chatOrderId?'CHAT · CARRERA #'+chatOrderId:'CHAT CON EL CONDUCTOR';
+  $('chatStatus').textContent='Buscando tu carrera activa…';
+  if(!chatPhone){
+   $('chatStatus').textContent='Ingresa el mismo número de WhatsApp que usaste para pedir el servicio.';
+   return;
+  }
   try{
    const rows=await apiWithRetry('/orders?phone='+encodeURIComponent(chatPhone),{cache:'no-store'});
-   const active=rows.find(x=>!['Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado'].includes(x.status));
-   if(active?.id){chatOrderId=String(active.id);localStorage.setItem('central-active-order',chatOrderId);localStorage.setItem('central-active-order-phone',chatPhone);$('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;}
-  }catch(e){$('chatStatus').textContent='No se pudo localizar tu carrera: '+e.message;}
+   const terminal=['Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado'];
+   const active=rows.find(x=>!terminal.includes(x.status));
+   const saved=chatOrderId&&rows.find(x=>String(x.id)===String(chatOrderId));
+   if(active?.id)chatOrderId=String(active.id);
+   else if(saved?.id)chatOrderId=String(saved.id);
+   if(chatOrderId){
+    localStorage.setItem('central-active-order',chatOrderId);
+    localStorage.setItem('central-active-order-phone',chatPhone);
+    $('chatTitle').textContent='CHAT · CARRERA #'+chatOrderId;
+   }else{
+    $('chatStatus').textContent='No encontramos una carrera vinculada a ese WhatsApp. Verifica que sea el mismo número del pedido.';
+    return;
+   }
+  }catch(e){
+   if(!chatOrderId){
+    $('chatStatus').textContent='No se pudo localizar tu carrera: '+e.message;
+    return;
+   }
+   $('chatStatus').textContent='No se pudo actualizar la carrera. Intentando conectar con la última carrera guardada…';
+  }
+ }else{
+  chatPhone=localStorage.getItem('central-driver-phone')||'';
+  if(!activeOrder){
+   try{
+    const saved=JSON.parse(localStorage.getItem('central-active-driver-order')||'null');
+    if(saved&&saved.driver===$('driverName').value.trim())activeOrder=saved;
+   }catch{}
+  }
+  chatOrderId=activeOrder?.id?String(activeOrder.id):null;
+  $('chatTitle').textContent=chatOrderId?'CHAT · CARRERA #'+chatOrderId:'CHAT CON EL PASAJERO';
+  if(!chatOrderId){
+   $('chatStatus').textContent='Primero debes aceptar o retomar una carrera para abrir su chat.';
+   return;
+  }
  }
- if(role==='passenger'&&!chatPhone){$('chatStatus').textContent='Escribe el mismo número de WhatsApp que usaste para pedir el servicio.';$('chatInput').disabled=true;return;}
- if(!chatOrderId){$('chatStatus').textContent='No encontramos una carrera activa vinculada a este teléfono.';$('chatInput').disabled=true;return;}
  $('chatInput').disabled=false;
  $('chatStatus').textContent='Conectando con el chat…';
  chatPoll=setInterval(()=>{if(!document.hidden)refreshOrderChat()},900);
