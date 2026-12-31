@@ -1166,7 +1166,7 @@ app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
   }
 });
 
-app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
+app.get('/api/admin/orders', requireOwner, async (_req, res) => {
   try {
     const result = await pool.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 1000');
     res.json(result.rows);
@@ -1211,7 +1211,7 @@ app.delete('/api/admin/orders/history', requireOwner, async (_req,res) => {
   } finally { client.release(); }
 });
 
-app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+app.delete('/api/admin/orders/:id', requireOwner, async (req, res) => {
   if (!validOrderId(req.params.id)) return res.status(400).json({ error: 'Número de pedido no válido.' });
   try {
     const result = await pool.query('DELETE FROM orders WHERE id=$1 RETURNING id', [req.params.id]);
