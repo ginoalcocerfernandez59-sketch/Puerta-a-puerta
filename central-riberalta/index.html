@@ -212,7 +212,7 @@ async function sendDriverRating(){
  finally{$('sendDriverRating').disabled=false}
 }
 
-let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0,chatSeenIds=new Set(),chatBusy=false,chatSending=false;
+let chatOrderId=null,chatRole=null,chatPhone='',chatPoll=null,chatLastId=0,chatSeenIds=new Set(),chatBusy=false,chatSending=false,chatPriming=true;
 function chatHeaders(){
  if(chatRole==='driver') return driverHeaders();
  return {'Content-Type':'application/json','x-customer-phone':chatPhone};
@@ -223,7 +223,7 @@ async function openOrderChat(role){
  $('chatMessages').innerHTML='';
  $('chatInput').disabled=true;
  $('chatInput').value='';
- chatLastId=0;chatSeenIds=new Set();
+ chatLastId=0;chatSeenIds=new Set();chatPriming=true;
  if(chatPoll)clearInterval(chatPoll);chatPoll=null;
  if(role==='passenger'){
   chatPhone=localStorage.getItem('central-active-order-phone')||$('phone')?.value.trim()||lastPhone||localStorage.getItem('central-phone')||'';
@@ -293,7 +293,7 @@ function appendChatMessage(m){
  item.append(body,meta);
  const before=[...box.children].find(node=>Number(node.dataset.messageId)>id);
  if(before)box.insertBefore(item,before);else box.append(item);
- if(!mine)startMessageAlarm();
+ if(!mine&&!chatPriming)startMessageAlarm();
  box.scrollTop=box.scrollHeight;
 }
 async function refreshOrderChat(){
@@ -302,6 +302,7 @@ async function refreshOrderChat(){
   const rows=await apiWithRetry('/orders/'+chatOrderId+'/messages?after_id='+Math.max(0,chatLastId-50),{headers:chatHeaders(),cache:'no-store'});
   rows.sort((a,b)=>Number(a.id)-Number(b.id));
   rows.forEach(appendChatMessage);
+  chatPriming=false;
   $('chatStatus').textContent='Conectado · mensajes sincronizados';
  }catch(e){$('chatStatus').textContent='Sin conexión al chat. Reintentando… '+e.message}
  finally{chatBusy=false}
