@@ -484,8 +484,15 @@ app.get('/api/orders', async (req, res) => {
     if (service && !services.has(service)) return res.status(400).json({ error: 'Filtro de servicio no válido.' });
     if (city && !cities.has(city)) return res.status(400).json({ error: 'Filtro de ciudad no válido.' });
     if (driverName) {
-      const account = await findDriverAccount(driverName);
-      if (!account || !account.active) return res.status(401).json({ error: 'Cuenta de conductor no válida o desactivada.' });
+      const deviceToken = (req.get('x-driver-device') || '').trim();
+      if (!/^[a-f0-9]{64}$/i.test(deviceToken)) return res.status(401).json({ error: 'Debes ingresar desde un dispositivo de conductor registrado.' });
+      const tokenHash = crypto.createHash('sha256').update(deviceToken).digest('hex');
+      const accountResult = await pool.query(
+        'SELECT id,name,active,service_types,vehicle_type,blocked_until FROM drivers WHERE device_token_hash=$1 LIMIT 1',
+        [tokenHash]
+      );
+      const account = accountResult.rows[0];
+      if (!account || !account.active || account.name.trim().toLowerCase() !== driverName.toLowerCase()) return res.status(401).json({ error: 'El dispositivo no corresponde a una cuenta de conductor activa.' });
       if (account) {
         if (account.blocked_until && new Date(account.blocked_until).getTime() > Date.now()) return res.status(423).json({ error: 'Tu cuenta está bloqueada temporalmente por cancelaciones. Podrás conectarte nuevamente: ' + new Date(account.blocked_until).toLocaleString('es-BO') + '.', blocked_until: account.blocked_until });
         if (!account.service_types || !account.service_types.length || !account.vehicle_type) return res.status(403).json({ error: 'Primero selecciona y guarda tu vehículo y los servicios que vas a atender.' });
@@ -670,7 +677,7 @@ app.post('/api/orders/:id/passenger-complete', async (req,res) => {
       const km=Number(order.actual_km||order.estimated_km||0);
       if(km<=0){await client.query('ROLLBACK');return res.status(409).json({error:'No hay distancia de ruta disponible para calcular el precio.'});}
       const minimum=order.service==='Taxi Moto'?10:15,perKm=order.service==='Taxi Moto'?2:3;
-      fare=Number((minimum+Math.max(0,km-1)*perKm).toFixed(2));
+      fare=Number((minimum+Math.max(0,km-1)*perKm+newYearSurcharge()).toFixed(2));
     }else{
       fare=Number(order.fare??order.estimated_fare??req.body?.fare)+newYearSurcharge();
       if(!Number.isFinite(fare)||fare<0||fare>100000){await client.query('ROLLBACK');return res.status(400).json({error:'No hay una tarifa válida registrada. Solicita al conductor que confirme el monto.'});}
