@@ -334,11 +334,11 @@ async function registerDriverAccount(){
  const button=$('sendDriverCode');button.disabled=true;
  try{
   const r=await api('/driver/register-simple',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({first_name,last_name,identity_number,phone})});
-  localStorage.setItem('central-driver-device',r.token);localStorage.setItem('central-driver-name',r.driver.name);localStorage.setItem('central-driver-phone',phone);
-  $('driverName').value=r.driver.name;$('driverAccountFields').classList.add('hidden');
-  message('ds',r.message+' Ya puedes seleccionar tu vehículo y servicios y pulsar VER SOLICITUDES para conectarte.');
-  button.textContent='REGISTRO COMPLETADO';
- }catch(e){message('ds',e.message||'No se pudo completar el registro.');}
+  localStorage.removeItem('central-driver-device');localStorage.removeItem('central-driver-name');localStorage.removeItem('central-driver-phone');
+  $('driverName').value='';$('driverAccountFields').classList.add('hidden');
+  message('ds',r.message+' No podrás conectarte hasta que Administración apruebe tu solicitud.');
+  button.textContent='SOLICITUD ENVIADA';
+ }catch(e){message('ds',e.message||'No se pudo enviar la solicitud.');}
  finally{button.disabled=false;}
 }
 async function loginDriverAccount(){
