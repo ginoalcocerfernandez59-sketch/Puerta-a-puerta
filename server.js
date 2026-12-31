@@ -499,7 +499,9 @@ app.get('/api/orders', async (req, res) => {
       return res.json(result.rows);
     }
     if (!phone) return res.status(401).json({ error: 'Ingresa tu teléfono para consultar el estado de tus pedidos.' });
-    add('phone = ?', phone);
+    // Aceptar el mismo número aunque el usuario lo escriba con espacios, guiones o prefijo +591.
+    values.push(phone);
+    where.push("regexp_replace(phone, '[^0-9]', '', 'g') = regexp_replace($" + values.length + ", '[^0-9]', '', 'g')");
     const result = await pool.query(
       'SELECT id,service,city,status,driver,vehicle_type,pickup,destination,fare,estimated_km,estimated_fare,actual_km,commission_amount,payment_status,passenger_rating,passenger_rating_comment,driver_rating,driver_rating_comment,created_at FROM orders WHERE ' +
       where.join(' AND ') + " AND ((status = 'Completado' AND COALESCE(completed_at, created_at) >= NOW() - INTERVAL '24 hours') OR (status IN ('Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado') AND COALESCE(cancelled_at, created_at) >= NOW() - INTERVAL '2 hours') OR status NOT IN ('Completado','Cancelado','Cancelado por pasajero','Rechazado','Expirado','No presentado')) ORDER BY created_at DESC LIMIT 50", values
